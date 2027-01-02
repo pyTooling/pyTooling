@@ -33,7 +33,9 @@ Unit tests for :mod:`pyTooling.Tracing.Render` and :mod:`pyTooling.Tracing.Rende
 """
 from datetime                    import datetime, timedelta, timezone
 from inspect                     import get_annotations
+from io                          import BytesIO
 from json                        import loads as json_loads
+from math                        import ceil
 from pathlib                     import Path
 from re                          import search
 from tempfile                    import TemporaryDirectory
@@ -50,6 +52,8 @@ from pyTooling.Tracing.Render    import GanttLayout, GanttRow, Renderer, StepExc
 from pyTooling.Testing           import Testcase
 
 try:
+	from matplotlib.figure                   import Figure
+
 	from pyTooling.Tracing.Render.Matplotlib import MatplotlibRenderer
 	HAS_MATPLOTLIB = True
 except ImportError:  # pragma: no cover
@@ -72,7 +76,7 @@ _BEGIN = datetime(2026, 9, 15, 6, 35, 0, tzinfo=timezone.utc)
 """The time the example pipeline began."""
 
 
-def _at(seconds: int) -> datetime:
+def _at(seconds: float) -> datetime:
 	"""
 	Return the time the given number of seconds after the example pipeline began.
 
@@ -372,10 +376,10 @@ class Matplotlib(Testcase):
 	def test_Figure(self) -> None:
 		layout = GanttLayout(_pipeline()["Pipeline"], spanFilter=ciSpanFilter(), now=_at(50))
 		figure = MatplotlibRenderer(layout).Render()
-		axes = figure.get_axes()[0]
-		legend = axes.get_legend()
-		title = legend.get_title().get_text()
-		texts = [text.get_text() for text in legend.get_texts()]
+		axes =   figure.get_axes()[0]
+		legend = figure.legends[0]
+		title =  legend.get_title().get_text()
+		texts =  [text.get_text() for text in legend.get_texts()]
 
 		self.assertEqual(1, len(figure.get_axes()))
 		self.assertEqual(5, len(axes.get_yticklabels()))
@@ -500,6 +504,14 @@ class Matplotlib(Testcase):
 
 		self.assertEqual("Parameter 'legendLocation' is not of type 'str'.", str(context.exception))
 
+		with self.assertRaises(ValueError) as context:
+			_ = MatplotlibRenderer(layout, legendLocation="outside center")
+
+		self.assertEqual("Parameter 'legendLocation' is not a location of a legend.", str(context.exception))
+		self.assertEqual("Got value 'outside center'.", context.exception.__notes__[0])
+		self.assertIn("upper right", context.exception.__notes__[1])
+		self.assertIn("outside right upper", context.exception.__notes__[2])
+
 		with self.assertRaises(TypeError) as context:
 			_ = MatplotlibRenderer(layout, collapsible=1)
 
@@ -584,6 +596,113 @@ class Matplotlib(Testcase):
 			renderer.Write(Path("Pipeline.png"))
 
 		self.assertEqual("File 'Pipeline.png' can't be collapsible.", str(context.exception))
+
+	def _Draw(self, renderer: MatplotlibRenderer) -> Figure:
+		"""
+		Draw a chart completely, so the positions of its parts are known.
+
+		:param renderer: The renderer.
+		:returns:        The drawn chart.
+		"""
+		figure = renderer.Render()
+		figure.savefig(BytesIO(), format="svg")
+		return figure
+
+	def test_Indentation(self) -> None:
+		"""The labels begin at a common left edge, are indented by their depth, and end in front of the axis."""
+		spanFilter = ciSpanFilter(excludeSteps=StepExclusion.Skipped)
+		layout =     GanttLayout(_pipeline()["Pipeline"], spanFilter=spanFilter, now=_at(50))
+		for dpi in (100, 150):
+			with self.subTest(dpi=dpi):
+				figure =     MatplotlibRenderer(layout, dpi=dpi).Render()
+				figure.dpi = dpi
+				figure.savefig(BytesIO(), format="png")
+				axes =   figure.get_axes()[0]
+				labels = axes.get_yticklabels()
+				boxes =  [label.get_window_extent() for label in labels]
+
+				self.assertEqual(
+					["Pipeline", "    Build", "        Compile", "    Tests", "        Windows"],
+					[label.get_text().replace("\u00a0", " ") for label in labels[:5]]
+				)
+				for box in boxes:
+					self.assertAlmostEqual(boxes[0].x0, box.x0, places=3)
+					self.assertGreaterEqual(box.x0, 0)
+					self.assertLess(box.x1, axes.get_window_extent().x0)
+
+	def test_Indentation_Collapsible(self) -> None:
+		"""The marker in front of the outermost label has the space of one depth."""
+		layout = GanttLayout(_pipeline()["Pipeline"], spanFilter=ciSpanFilter(), now=_at(50))
+		labels = MatplotlibRenderer(layout, collapsible=True).Render().get_axes()[0].get_yticklabels()
+
+		self.assertEqual(
+			["    Pipeline", "        Build"], [label.get_text().replace("\u00a0", " ") for label in labels[:2]]
+		)
+
+	def test_LegendLocation_Outside(self) -> None:
+		"""A legend beside the rows covers neither the rows, nor the labels, nor the title."""
+		layout = GanttLayout(_pipeline()["Pipeline"], spanFilter=ciSpanFilter(), now=_at(50))
+		inside = self._Draw(MatplotlibRenderer(layout, legendLocation="upper right"))
+		locations = {
+			"upper": ("outside upper left", "outside upper center", "outside upper right"),
+			"lower": ("outside lower left", "outside lower center", "outside lower right"),
+			"left":  ("outside left upper", "outside center left", "outside left lower"),
+			"right": ("outside right upper", "outside center right", "outside right lower")
+		}
+		for side, names in locations.items():
+			for name in names:
+				with self.subTest(location=name):
+					figure = self._Draw(MatplotlibRenderer(layout, legendLocation=name, width=12))
+					axes =   figure.get_axes()[0]
+					legend = figure.legends[0].get_window_extent()
+					rows =   axes.get_tightbbox()
+
+					self.assertIsNone(axes.get_legend())
+					self.assertGreaterEqual(legend.x0, 0)
+					self.assertGreaterEqual(legend.y0, 0)
+					self.assertLessEqual(legend.x1, figure.bbox.x1)
+					self.assertLessEqual(legend.y1, figure._suptitle.get_window_extent().y0)
+					if side == "upper":
+						self.assertGreater(legend.y0, rows.y1)
+					elif side == "lower":
+						self.assertLess(legend.y1, rows.y0)
+					elif side == "left":
+						self.assertLess(legend.x1, rows.x0)
+					else:
+						self.assertGreater(legend.x0, rows.x1)
+
+					if side in ("upper", "lower"):
+						self.assertGreater(figure.get_figheight(), inside.get_figheight())
+						self.assertAlmostEqual(
+							inside.get_axes()[0].get_window_extent().height, axes.get_window_extent().height, delta=10,
+							msg="The rows keep their height."
+						)
+
+	def test_LegendLocation_Inside(self) -> None:
+		layout = GanttLayout(_pipeline()["Pipeline"], spanFilter=ciSpanFilter(), now=_at(50))
+		figure = MatplotlibRenderer(layout, legendLocation="lower left").Render()
+
+		self.assertEqual(0, len(figure.legends))
+		self.assertIsNotNone(figure.get_axes()[0].get_legend())
+
+	def test_Ticks(self) -> None:
+		"""The distance of two ticks is round in seconds, minutes, hours or days."""
+		for duration, width, expected in (
+			(0.3,     16, ["0:00", "0:01"]),
+			(7,       16, ["0:00", "0:01", "0:02", "0:03", "0:04", "0:05", "0:06", "0:07"]),
+			(61,      16, ["0:00", "0:10", "0:20", "0:30", "0:40", "0:50", "1:00"]),
+			(600,     16, [f"{minute}:00" for minute in range(11)]),
+			(600,     6,  ["0:00", "2:00", "4:00", "6:00", "8:00", "10:00"]),
+			(5400,    6,  ["0:00", "15:00", "30:00", "45:00", "1:00:00", "1:15:00", "1:30:00"]),
+			(1500,    16, ["0:00", "5:00", "10:00", "15:00", "20:00", "25:00"]),
+			(30000,   16, ["0:00"] + [f"{hour}:00:00" for hour in range(1, 9)]),
+			(100000,  16, ["0:00"] + [f"{hour}:00:00" for hour in range(4, 25, 4)]),
+			(3000000, 16, ["0:00"] + [f"{day * 24}:00:00" for day in range(5, 35, 5)])
+		):
+			with self.subTest(duration=duration, width=width):
+				figure = self._Draw(MatplotlibRenderer(GanttLayout(Trace("Pipeline", _at(0), _at(duration))), width=width))
+
+				self.assertEqual(expected, [label.get_text() for label in figure.get_axes()[0].get_xticklabels()])
 
 	def test_TheRendererIsAbstract(self) -> None:
 		with self.assertRaises(AbstractClassError):
@@ -681,13 +800,49 @@ class Plotly(Testcase):
 		self.assertEqual(["solid", "dash"], [line.line.dash for line in lines], "The running called workflow is dashed.")
 		self.assertEqual([True, False], [line.showlegend for line in lines])
 
+	def test_Labels(self) -> None:
+		"""The labels are aligned to the left and indented by their depth, and the left margin has their width."""
+		layout = GanttLayout(_pipeline()["Pipeline"], spanFilter=ciSpanFilter(), now=_at(50))
+		figure = PlotlyRenderer(layout).Render()
+		axis =   figure.layout.yaxis
+
+		self.assertEqual(
+			["Pipeline", "    Build", "    Tests", "        Windows", "        macOS (queued)"],
+			[_plain(text) for text in axis.ticktext]
+		)
+		self.assertEqual("inside", axis.ticklabelposition, "plotly aligns only these labels to the left.")
+		self.assertEqual("allow", axis.ticklabeloverflow)
+		self.assertEqual(-figure.layout.margin.l, axis.ticklabelstandoff)
+		self.assertEqual(ceil((9 * 0.35 + 13 * 0.65) * 11) + 10, figure.layout.margin.l)
+
+	def test_Labels_Emoji(self) -> None:
+		"""An emoji is wider than a letter."""
+		widths = []
+		for name in ("ab", "\U0001F427b"):
+			figure = PlotlyRenderer(GanttLayout(Trace(name, _at(0), _at(10)))).Render()
+			widths.append(figure.layout.margin.l)
+
+		self.assertLess(widths[0], widths[1])
+
+	def test_LegendLocation(self) -> None:
+		"""The legend is between the title and the rows, and the chart is higher by the legend."""
+		layout = GanttLayout(_pipeline()["Pipeline"], spanFilter=ciSpanFilter(), now=_at(50))
+		figure = PlotlyRenderer(layout).Render()
+		legend = figure.layout.legend
+		margin = figure.layout.margin
+
+		self.assertEqual("bottom", legend.yanchor)
+		self.assertGreater(legend.y, 1)
+		self.assertAlmostEqual(12 * 20, figure.layout.height - margin.t - margin.b, msg="The rows keep their height.")
+		self.assertGreater(margin.t, 11 * 1.3 * 5 + 19 * 5, "Five lines of the title and five entries.")
+
 	def test_Escaping(self) -> None:
 		trace = Trace("<b>Pipeline</b>", _at(0), _at(10))
 		Span("Tests & <i>Checks</i>", _at(1), _at(5), parent=trace)
 		figure = PlotlyRenderer(GanttLayout(trace)).Render()
 
 		self.assertEqual("&lt;b&gt;Pipeline&lt;/b&gt; (0:10)", figure.layout.title.text)
-		self.assertEqual("\u00a0\u00a0Tests &amp; &lt;i&gt;Checks&lt;/i&gt;", figure.layout.yaxis.ticktext[1])
+		self.assertEqual("\u00a0\u00a0\u00a0\u00a0Tests &amp; &lt;i&gt;Checks&lt;/i&gt;", figure.layout.yaxis.ticktext[1])
 
 	def test_HTML(self) -> None:
 		with TemporaryDirectory() as directory:

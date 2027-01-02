@@ -384,24 +384,25 @@ The following examples demonstrates the usage with setuptools in a ``setup.py``.
 Competing Solutions
 *******************
 
-:mod:`pyTooling.Licensing` knows a selection of licenses - :data:`~pyTooling.Licensing.SPDX_INDEX` holds 35 - with
+:mod:`pyTooling.Licensing` knows a selection of licenses - :data:`~pyTooling.Licensing.SPDX_INDEX` holds 56 - with
 their names, URLs, approvals and Python classifiers, and parses SPDX license expressions into a tree. It doesn't
 simplify or compare expressions, and checking whether licenses are compatible is not implemented: the comparison
 operators of :class:`~pyTooling.Licensing.License` raise :exc:`NotImplementedError`.
 
-.. _LICENSING/license-expression:
+
+.. _LICENSING/Competitors/license-expression:
 
 license-expression
 ==================
 
-Source: :gh:`license-expression <aboutcode-org/license-expression>`, on PyPI as
-`license-expression <https://pypi.org/project/license-expression/>`__.
+Source: :gh:`license-expression <aboutcode-org/license-expression>`, on PyPI as :pypi:`license-expression`.
+Version 30.4.4, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* It knows a license by its key only: there is no Python classifier, no OSI or FSF approval and no URL of a
-  license's text.
-* It depends on ``boolean.py``.
+* It knows a license by its key and the key's aliases only: there is no Python classifier, no OSI or FSF approval and no
+  URL of a license's text.
+* It depends on :pypi:`boolean.py`.
 
 .. rubric:: Standoff
 
@@ -412,36 +413,48 @@ Source: :gh:`license-expression <aboutcode-org/license-expression>`, on PyPI as
 
 * It bundles the whole SPDX license list and the ScanCode license database, so every published license is known.
 * It simplifies and normalizes an expression, and tests two expressions for equality, containment and equivalence.
+* It understands old and alternative identifiers in any case, e.g. it reads ``gpl-2.0`` as ``GPL-2.0-only``. pyTooling
+  rejects them.
+* A program can use own licenses and aliases instead of the bundled ones.
 
-.. _LICENSING/spdx-tools:
+
+.. _LICENSING/Competitors/spdx-tools:
 
 spdx-tools
 ==========
 
-Source: :gh:`tools-python <spdx/tools-python>`, on PyPI as `spdx-tools <https://pypi.org/project/spdx-tools/>`__.
+Source: :gh:`tools-python <spdx/tools-python>`, on PyPI as :pypi:`spdx-tools`. Version 0.8.5, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* It has nine direct dependencies, among them ``rdflib`` and ``license-expression``.
+* It has nine direct dependencies, among them :pypi:`rdflib` and :pypi:`license-expression`.
 
 .. rubric:: Standoff
 
 * A different purpose: it reads, writes, converts and validates SPDX **documents** - a software bill of materials
   in Tag/Value, RDF, JSON, YAML or XML - and handles their license expressions with ``license-expression``.
 
-.. _LICENSING/Reports:
+.. rubric:: Advantages
+
+* A license is part of a model describing packages, files and their relationships, so it can be exchanged with other
+  tools as an SPDX document.
+* A document describes licenses that aren't published by SPDX with their text.
+* It has a command line interface, which validates and converts a document.
+
+
+.. _LICENSING/Competitors/Reports:
 
 pip-licenses and licensecheck
 =============================
 
-Source: :gh:`pip-licenses <raimon49/pip-licenses>`, :gh:`licensecheck <FHPythonUtils/LicenseCheck>`, on PyPI as
-`pip-licenses <https://pypi.org/project/pip-licenses/>`__ and `licensecheck <https://pypi.org/project/licensecheck/>`__.
+Source: :gh:`pip-licenses <poetry-in-the-code/pip-licenses>`, :gh:`licensecheck <FHPythonUtils/LicenseCheck>`, on PyPI
+as :pypi:`pip-licenses` and :pypi:`licensecheck`. Versions 6.0.2 and 2026.0.8, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * pip-licenses is a command line tool; it lists the licenses of the *installed* packages, taken from their
   classifiers or metadata.
-* licensecheck has eleven direct dependencies, among them ``pydantic``, ``rich`` and ``requests``.
+* licensecheck has eleven direct dependencies, among them :pypi:`pydantic`, :pypi:`rich` and :pypi:`requests`.
 
 .. rubric:: Standoff
 
@@ -452,4 +465,5 @@ Source: :gh:`pip-licenses <raimon49/pip-licenses>`, :gh:`licensecheck <FHPythonU
 
 * pip-licenses writes its list in many formats and fails a build on a forbidden license (``--fail-on``,
   ``--allow-only``).
+* pip-licenses can add the text of the license and notice files of each package.
 * licensecheck checks whether the dependencies' licenses are compatible with the project's license.

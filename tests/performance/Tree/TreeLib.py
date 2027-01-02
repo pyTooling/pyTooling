@@ -69,6 +69,36 @@ class Tree(PerformanceTest):
 
 		self.runTests(wrapper, self.COUNTS)
 
+	def test_AddLongAncestorChain(self) -> None:
+		def wrapper(count: int):
+			def func():
+				tree = treelib_Tree()
+				tree.create_node(identifier=0)
+
+				for i in range(1, count):
+					tree.create_node(identifier=i, parent=i - 1)
+
+			return func
+
+		self.runTests(wrapper, self.COUNTS)
+
+	def test_Iterate(self) -> None:
+		def wrapper(count: int):
+			tree = treelib_Tree()
+			tree.create_node(identifier="root")
+			for i in range(10):
+				tree.create_node(identifier=f"{i}", parent="root")
+				for j in range(1, count // 10):
+					tree.create_node(identifier=f"{i}.{j}", parent=f"{i}")
+
+			def func():
+				for _ in tree.expand_tree(sorting=False):
+					pass
+
+			return func
+
+		self.runTests(wrapper, self.COUNTS[:-1])
+
 	def test_AddFlatTree(self) -> None:
 		def run(count: int):
 			def func():

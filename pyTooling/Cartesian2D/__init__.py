@@ -289,6 +289,15 @@ class DuplicateLabelError(Cartesian2DError, DuplicateElementError):
 
 
 @export
+class DuplicateIdentifierError(Cartesian2DError, DuplicateElementError):
+	"""
+	The exception is raised when two groups in one SVG image have the same identifier.
+
+	For example, a group with an identifier and its copy on the same canvas.
+	"""
+
+
+@export
 class NotEnoughCornersError(Cartesian2DError):
 	"""
 	The exception is raised when a shape is given fewer corners than it needs.

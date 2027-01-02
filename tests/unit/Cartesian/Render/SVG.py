@@ -31,12 +31,14 @@
 """
 Unit tests for :mod:`pyTooling.Cartesian2D.Render.SVG`.
 """
+from math                             import cos, radians, sin
 from pathlib                          import Path
+from re                               import findall
 from tempfile                         import TemporaryDirectory
 from xml.etree.ElementTree            import Element, fromstring
 
 from pyTooling.Cartesian2D            import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
-                                             ArcCorner, ChamferCorner, \
+                                             ArcCorner, ChamferCorner, DuplicateIdentifierError, \
                                              LineSegment2D as GeometricLineSegment2D, \
                                              ArcSegment2D as GeometricArcSegment2D, \
                                              EllipticalArcSegment2D as GeometricEllipticalArcSegment2D, \
@@ -44,11 +46,13 @@ from pyTooling.Cartesian2D            import Angle, Point2D, Offset2D, Size2D, V
                                              CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups     import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
-                                             CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
-                                             EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                             Polygon, RightTriangle, Rectangle, Kite, RegularPolygon, CorneredPolygon, \
-                                             Circle, Ellipse, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                             EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
+                                             CurrentColor, Stroke, Fill, PatternFill, HatchFill, CrossHatchFill, \
+                                             DotFill, Font, LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
+                                             QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, RightTriangle, \
+                                             Rectangle, Kite, RegularPolygon, CorneredPolygon, Circle, Ellipse, \
+                                             CircularSector, CircularSegment, Annulus, AnnularSector, \
+                                             EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, \
+                                             Text, ShapeMarker
 from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
 from pyTooling.Testing                import Testcase
 
@@ -97,6 +101,42 @@ class Construction(Testcase):
 
 		self.assertEqual("Parameter 'title' is not of type 'str'.", str(context.exception))
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_IdentifierPrefix(self) -> None:
+		renderer = SVGRenderer(Canvas2D(), identifierPrefix="chart1-")
+
+		self.assertEqual("chart1-", renderer.IdentifierPrefix)
+
+	def test_IdentifierPrefix_Default(self) -> None:
+		renderer = SVGRenderer(Canvas2D())
+
+		self.assertIsNone(renderer.IdentifierPrefix)
+
+	def test_IdentifierPrefix_Int(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = SVGRenderer(Canvas2D(), identifierPrefix=1)
+
+		self.assertEqual("Parameter 'identifierPrefix' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_IdentifierPrefix_Empty(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = SVGRenderer(Canvas2D(), identifierPrefix="")
+
+		self.assertEqual("Parameter 'identifierPrefix' is empty.", str(context.exception))
+
+	def test_IdentifierPrefix_Invalid(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = SVGRenderer(Canvas2D(), identifierPrefix="1-")
+
+		self.assertEqual("Parameter 'identifierPrefix' isn't a valid begin of an identifier.", str(context.exception))
+		self.assertListEqual(
+			[
+				"Got value '1-'.",
+				"An identifier starts with a letter or underscore, followed by letters, digits, underscores and hyphens."
+			],
+			context.exception.__notes__
+		)
 
 
 class Document(Testcase):
@@ -475,6 +515,19 @@ class Elements(Testcase):
 		self.assertEqual(("a", "5", "20"), (spans[0].text, spans[0].get("x"), spans[0].get("y")))
 		self.assertEqual(("b", "5", "35"), (spans[1].text, spans[1].get("x"), spans[1].get("y")))
 
+	def test_Text_Monospaced(self) -> None:
+		"""Each line has its computed width; a single character has no distance to adjust."""
+		font = Font("monospace", 10, isMonospaced=True)
+		text = Text(Point2D(5, 20), "Nullable[Graph]", font=font)
+
+		self.assertEqual("90", _Child(text).get("textLength"))
+		self.assertAlmostEqual(90.0, text.BoundingBox.Width)
+		self.assertIsNone(_Child(Text(Point2D(5, 20), "Nullable[Graph]", font=Font("monospace", 10))).get("textLength"))
+
+		lines = _Child(Text(Point2D(5, 40), "a\nbcd", font=font))
+		self.assertIsNone(lines.get("textLength"))
+		self.assertListEqual([None, "18"], [span.get("textLength") for span in lines])
+
 	def test_Text_Up(self) -> None:
 		text =  _Child(Text(Point2D(5, 20), "a\nb", font=Font("serif", 10), lineHeight=1.5), direction=YAxisDirection.Up)
 		spans = list(text)
@@ -618,6 +671,156 @@ class Elements(Testcase):
 		self.assertEqual(f"{NS}text", list(children[1])[0].tag)
 
 
+class GroupAttributes(Testcase):
+	"""The identifier, the CSS classes and the tooltip of a group."""
+
+	def test_NoAttributes(self) -> None:
+		self.assertEqual(
+			"<g />",
+			SVGRenderer(Canvas2D(YAxisDirection.Down, Size2D(1, 1), (Group2D(), ))).Render().split("\n")[1].strip()
+		)
+
+	def test_Document(self) -> None:
+		"""The attributes' order, the tooltip as first child and the indentation."""
+		group =  Group2D(
+			Offset2D(10, 20),
+			(Circle(Point2D(0, 0), 1, stroke=BLACK), ),
+			rotation=90,
+			identifier="axis",
+			cssClasses=("pytooling-diagram-axis", "pytooling-sticky-top"),
+			tooltip="time since the trace began"
+		)
+		canvas = Canvas2D(YAxisDirection.Down, Size2D(100, 50), (group, ))
+
+		self.assertEqual(
+			(
+				'<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="100pt" height="50pt" viewBox="0 0 100 50" '
+				'stroke-miterlimit="10">\n'
+				'\t<g id="axis" class="pytooling-diagram-axis pytooling-sticky-top" transform="translate(10,20) rotate(90)">\n'
+				'\t\t<title>time since the trace began</title>\n'
+				'\t\t<circle cx="0" cy="0" r="1" fill="none" stroke="#000000" stroke-width="1" />\n'
+				'\t</g>\n'
+				'</svg>\n'
+			),
+			SVGRenderer(canvas).Render()
+		)
+
+	def test_Identifier(self) -> None:
+		frame = _Child(Group2D(identifier="bar"))
+
+		self.assertDictEqual({"id": "bar"}, frame.attrib)
+		self.assertEqual(0, len(frame))
+
+	def test_CSSClasses(self) -> None:
+		frame = _Child(Group2D(cssClasses=("job", "failed")))
+
+		self.assertDictEqual({"class": "job failed"}, frame.attrib)
+		self.assertEqual(0, len(frame))
+
+	def test_Tooltip(self) -> None:
+		"""A group without shapes keeps its tooltip."""
+		frame = _Child(Group2D(tooltip="Unit testing"))
+
+		self.assertDictEqual({}, frame.attrib)
+		self.assertListEqual([f"{NS}title"], [child.tag for child in frame])
+		self.assertEqual("Unit testing", frame[0].text)
+
+	def test_Tooltip_Escaped(self) -> None:
+		canvas = Canvas2D(YAxisDirection.Down, Size2D(1, 1), (Group2D(tooltip='</title><a href="x">&amp;'), ))
+
+		svg = SVGRenderer(canvas).Render()
+
+		self.assertIn('<title>&lt;/title&gt;&lt;a href="x"&gt;&amp;amp;</title>', svg)
+		self.assertEqual('</title><a href="x">&amp;', fromstring(svg).find(f"{NS}g/{NS}title").text)
+
+	def test_Tooltip_Lines(self) -> None:
+		frame = _Child(Group2D(tooltip="Unit testing\n  Begin: 1:40\n  End:   3:20"))
+
+		self.assertEqual("Unit testing\n  Begin: 1:40\n  End:   3:20", frame[0].text)
+
+	def test_Nested(self) -> None:
+		inner = Group2D(Offset2D(1, 0), identifier="bar", tooltip="Unit testing")
+		outer = Group2D(Offset2D(0, 1), (inner, ), identifier="row", tooltip="Pipeline")
+
+		outerFrame = _Child(outer)
+		innerFrame = outerFrame[1]
+
+		self.assertDictEqual({"id": "row", "transform": "translate(0,1)"}, outerFrame.attrib)
+		self.assertEqual("Pipeline", outerFrame[0].text)
+		self.assertDictEqual({"id": "bar", "transform": "translate(1,0)"}, innerFrame.attrib)
+		self.assertEqual("Unit testing", innerFrame[0].text)
+
+	def test_Element(self) -> None:
+		"""A group rendered on its own is wrapped by a group moved to its frame."""
+		canvas = Canvas2D(YAxisDirection.Down)
+		outer =  Group2D(Offset2D(5, 5), identifier="row", parent=canvas)
+		inner =  Group2D(
+			Offset2D(1, 0), (Circle(Point2D(0, 0), 1, stroke=BLACK), ), identifier="bar", cssClasses=("job", ), parent=outer
+		)
+
+		frame = fromstring(SVGRenderer(inner).Render())[0]
+
+		self.assertDictEqual({"transform": "translate(5,5)"}, frame.attrib)
+		self.assertDictEqual({"id": "bar", "class": "job", "transform": "translate(1,0)"}, frame[0].attrib)
+
+	def test_Identifier_Twice(self) -> None:
+		"""A copy keeps the identifier, also inside of another group."""
+		bar =    Group2D(identifier="bar", cssClasses=("job", ))
+		canvas = Canvas2D(YAxisDirection.Down, Size2D(1, 1), (bar, Group2D(children=(bar.Copy(), ))))
+
+		with self.assertRaises(DuplicateIdentifierError) as context:
+			_ = SVGRenderer(canvas).Render()
+
+		self.assertEqual("Two groups of the drawing have the same identifier.", str(context.exception))
+		self.assertListEqual(
+			[
+				"Got identifier 'bar'.",
+				"Put a copied group without identifier into a group with its own identifier."
+			],
+			context.exception.__notes__
+		)
+
+	def test_Identifier_Marker(self) -> None:
+		"""A marker drawn at both ends of a line can't have an identifier."""
+		marker = ShapeMarker(Group2D(children=(Circle(Point2D(0, 0), 1, stroke=BLACK), ), identifier="end"))
+		line =   LineSegment2D(Point2D(0, 0), Point2D(10, 0), stroke=BLACK, startMarker=marker, endMarker=marker)
+
+		with self.assertRaises(DuplicateIdentifierError) as context:
+			_ = _Render(line)
+
+		self.assertEqual("Got identifier 'end'.", context.exception.__notes__[0])
+
+	def test_Identifier_Copies(self) -> None:
+		"""Copies of a group without identifier, each in a group with its own identifier."""
+		template = Group2D(children=(Circle(Point2D(0, 0), 1, stroke=BLACK), ), cssClasses=("job", ))
+
+		root = _Render(*(Group2D(children=(template.Copy(), ), identifier=f"bar-{number}") for number in range(2)))
+
+		self.assertListEqual(["bar-0", "bar-1"], [frame.get("id") for frame in root])
+		self.assertListEqual(["job", "job"], [frame[0].get("class") for frame in root])
+
+	def test_CSSClasses_Shared(self) -> None:
+		root = _Render(Group2D(cssClasses=("job", )), Group2D(cssClasses=("job", )))
+
+		self.assertListEqual(["job", "job"], [frame.get("class") for frame in root])
+
+	def test_IdentifierPrefix(self) -> None:
+		"""The same canvas rendered twice for one HTML page."""
+		inner =  Group2D(identifier="bar", cssClasses=("job", ))
+		canvas = Canvas2D(YAxisDirection.Down, Size2D(1, 1), (Group2D(children=(inner, ), identifier="row"), Group2D()))
+
+		identifiers = []
+		for prefix in ("chart1-", "chart2-"):
+			root = fromstring(SVGRenderer(canvas, identifierPrefix=prefix).Render())
+			self.assertEqual("job", root[0][0].get("class"))
+			self.assertIsNone(root[1].get("id"))
+			for frame in root.iter(f"{NS}g"):
+				if (identifier := frame.get("id")) is not None:
+					identifiers.append(identifier)
+
+		self.assertListEqual(["chart1-row", "chart1-bar", "chart2-row", "chart2-bar"], identifiers)
+
+
 class Styles(Testcase):
 	def test_NoStroke(self) -> None:
 		circle = _Child(Circle(Point2D(0, 0), 1))
@@ -663,6 +866,198 @@ class Styles(Testcase):
 		circle = _Child(Circle(Point2D(0, 0), 1, fill=Fill(CurrentColor())))
 
 		self.assertEqual("currentColor", circle.get("fill"))
+
+
+class WaveFill(PatternFill):
+	"""A pattern no renderer knows."""
+
+
+class Patterns(Testcase):
+	def _Patterns(self, *children: object, direction: YAxisDirection = YAxisDirection.Down, **options: object) -> list:
+		canvas = Canvas2D(direction, Size2D(100, 50), children)
+		return fromstring(SVGRenderer(canvas, **options).Render()).findall(f"{NS}defs/{NS}pattern")
+
+	def _Absolute(self, x: float, y: float, *transforms: str) -> tuple[float, float]:
+		"""Apply the transforms of nested SVG elements, the innermost first."""
+		for transform in transforms:
+			for name, arguments in reversed(findall(r"(\w+)\(([^)]+)\)", transform)):
+				numbers = [float(number) for number in arguments.split(",")]
+				if name == "translate":
+					x += numbers[0]
+					y += numbers[1]
+				else:
+					angle =    radians(numbers[0])
+					rotatedX = x * cos(angle) - y * sin(angle)
+					y =        x * sin(angle) + y * cos(angle)
+					x =        rotatedX
+
+		return x, y
+
+	def test_HatchFill(self) -> None:
+		circle = Circle(Point2D(0, 0), 1, stroke=BLACK, fill=HatchFill(RGBAColor(0, 0, 255)))
+		root =   _Render(circle)
+
+		self.assertListEqual([f"{NS}defs", f"{NS}circle"], [element.tag for element in root])
+		self.assertEqual("url(#hatch-45-4-1-0000ff)", root[1].get("fill"))
+		self.assertIsNone(root[1].get("fill-opacity"))
+		self.assertEqual("#000000", root[1].get("stroke"))
+
+		pattern = root[0][0]
+		self.assertDictEqual({
+			"id":               "hatch-45-4-1-0000ff",
+			"width":            "4",
+			"height":           "4",
+			"patternUnits":     "userSpaceOnUse",
+			"patternTransform": "rotate(45)"
+		}, pattern.attrib)
+		self.assertEqual(1, len(pattern))
+		self.assertEqual(f"{NS}path", pattern[0].tag)
+		self.assertDictEqual({"d": "M 0,2 H 4", "stroke": "#0000ff", "stroke-width": "1"}, pattern[0].attrib)
+
+	def test_HatchFill_Background(self) -> None:
+		fill =    HatchFill(
+			CurrentColor(), background=RGBAColor(255, 255, 0, 0.5), distance=3, lineWidth=0.5, angle=0
+		)
+		pattern = self._Patterns(Circle(Point2D(0, 0), 1, fill=fill))[0]
+
+		self.assertEqual("hatch-0-3-0_5-currentColor-on-ffff00_0_5", pattern.get("id"))
+		self.assertIsNone(pattern.get("patternTransform"))
+		self.assertListEqual([f"{NS}rect", f"{NS}path"], [element.tag for element in pattern])
+		self.assertDictEqual(
+			{"width": "3", "height": "3", "fill": "#ffff00", "fill-opacity": "0.5"}, pattern[0].attrib
+		)
+		self.assertDictEqual({"d": "M 0,1.5 H 3", "stroke": "currentColor", "stroke-width": "0.5"}, pattern[1].attrib)
+
+	def test_CrossHatchFill(self) -> None:
+		"""Both lines are one path, so a translucent color isn't darker at the crossings."""
+		pattern = self._Patterns(Circle(Point2D(0, 0), 1, fill=CrossHatchFill(RGBAColor(0, 0, 255, 0.5))))[0]
+
+		self.assertEqual("crosshatch-45-4-1-0000ff_0_5", pattern.get("id"))
+		self.assertEqual(1, len(pattern))
+		self.assertDictEqual(
+			{"d": "M 0,2 H 4 M 2,0 V 4", "stroke": "#0000ff", "stroke-opacity": "0.5", "stroke-width": "1"},
+			pattern[0].attrib
+		)
+
+	def test_DotFill(self) -> None:
+		pattern = self._Patterns(Circle(Point2D(0, 0), 1, fill=DotFill(RGBAColor(0, 0, 255), radius=0.75)))[0]
+
+		self.assertEqual("dots-45-4-0_75-0000ff", pattern.get("id"))
+		self.assertEqual(1, len(pattern))
+		self.assertEqual(f"{NS}circle", pattern[0].tag)
+		self.assertDictEqual({"cx": "2", "cy": "2", "r": "0.75", "fill": "#0000ff"}, pattern[0].attrib)
+
+	def test_Up(self) -> None:
+		"""The angle is counterclockwise with the y-axis up."""
+		pattern = self._Patterns(
+			Circle(Point2D(0, 0), 1, fill=HatchFill(RGBAColor(0, 0, 255), angle=30)), direction=YAxisDirection.Up
+		)[0]
+
+		self.assertEqual("rotate(-30)", pattern.get("patternTransform"))
+
+	def test_NoPattern(self) -> None:
+		self.assertIsNone(_Render(Circle(Point2D(0, 0), 1, fill=Fill(RGBAColor(0, 0, 255)))).find(f"{NS}defs"))
+
+	def test_Title(self) -> None:
+		"""The title stays the first child of the image."""
+		canvas = Canvas2D(size=Size2D(1, 1), children=(Circle(Point2D(0, 0), 1, fill=HatchFill(RGBAColor(0, 0, 0))), ))
+		root =   fromstring(SVGRenderer(canvas, title="Example").Render())
+
+		self.assertListEqual([f"{NS}title", f"{NS}defs", f"{NS}circle"], [element.tag for element in root])
+
+	def test_Equal(self) -> None:
+		"""Equal patterns are written once, in the order of their first use."""
+		root = _Render(
+			Circle(Point2D(0, 0), 1, fill=HatchFill(RGBAColor(0, 0, 0))),
+			Circle(Point2D(9, 0), 1, fill=DotFill(RGBAColor(0, 0, 0))),
+			Circle(Point2D(0, 9), 1, fill=HatchFill(RGBAColor(0, 0, 0), angle=225)),
+			Group2D(None, (Circle(Point2D(9, 9), 1, fill=HatchFill(RGBAColor(0, 0, 0))), ))
+		)
+
+		self.assertListEqual(
+			["hatch-45-4-1-000000", "dots-45-4-1-000000"], [pattern.get("id") for pattern in root.find(f"{NS}defs")]
+		)
+		self.assertListEqual(
+			[
+				"url(#hatch-45-4-1-000000)",
+				"url(#dots-45-4-1-000000)",
+				"url(#hatch-45-4-1-000000)",
+				"url(#hatch-45-4-1-000000)"
+			],
+			[circle.get("fill") for circle in (*root.findall(f"{NS}circle"), *root.findall(f"{NS}g/{NS}circle"))]
+		)
+
+	def test_RenderTwice(self) -> None:
+		canvas =   Canvas2D(size=Size2D(1, 1), children=(Circle(Point2D(0, 0), 1, fill=HatchFill(RGBAColor(0, 0, 0))), ))
+		renderer = SVGRenderer(canvas)
+		first =    renderer.Render()
+
+		self.assertEqual(first, renderer.Render())
+
+		canvas.Children[0].Fill = None
+		self.assertNotIn("<defs>", renderer.Render())
+
+	def test_IdentifierPrefix(self) -> None:
+		circle = Circle(Point2D(0, 0), 1, fill=HatchFill(RGBAColor(0, 0, 0)))
+		canvas = Canvas2D(YAxisDirection.Down, Size2D(1, 1), (circle, ))
+		root =   fromstring(SVGRenderer(canvas, identifierPrefix="chart1-").Render())
+
+		self.assertEqual("chart1-hatch-45-4-1-000000", root[0][0].get("id"))
+		self.assertEqual("url(#chart1-hatch-45-4-1-000000)", root[1].get("fill"))
+
+	def test_DuplicateIdentifier(self) -> None:
+		circle = Circle(Point2D(0, 0), 1, fill=HatchFill(RGBAColor(0, 0, 0)))
+		with self.assertRaises(DuplicateIdentifierError) as context:
+			_ = _Render(Group2D(None, (circle, ), identifier="hatch-45-4-1-000000"))
+
+		self.assertEqual("A group and a pattern of the drawing have the same identifier.", str(context.exception))
+		self.assertListEqual(["Got identifier 'hatch-45-4-1-000000'."], context.exception.__notes__)
+
+	def test_Frame(self) -> None:
+		"""A pattern is fixed to the origin of the drawing: the offset and the rotation of the groups are taken back."""
+		for direction in YAxisDirection:
+			for fill, points in (
+				(HatchFill(RGBAColor(0, 0, 0), distance=7, angle=20),      ((0, 3.5), (7, 3.5))),
+				(CrossHatchFill(RGBAColor(0, 0, 0), distance=7, angle=20), ((3.5, 3.5), ))
+			):
+				with self.subTest(direction=direction, fill=fill):
+					inner =   Group2D(Offset2D(5, -3), (Circle(Point2D(0, 0), 9, fill=fill), ), rotation=40)
+					root =    _Render(Group2D(Offset2D(13, 11), (inner, ), rotation=65), direction=direction)
+					pattern = root.find(f"{NS}defs/{NS}pattern").get("patternTransform")
+					outer =   root.find(f"{NS}g")
+					sign =    1 if direction is YAxisDirection.Down else -1
+					for point in points:
+						x, y = self._Absolute(*point, pattern, outer[0].get("transform"), outer.get("transform"))
+
+						self.assertAlmostEqual(3.5, (sign * y * cos(radians(20)) - x * sin(radians(20))) % 7, 2)
+						if isinstance(fill, CrossHatchFill):
+							self.assertAlmostEqual(3.5, (x * cos(radians(20)) + sign * y * sin(radians(20))) % 7, 2)
+
+	def test_Ellipse(self) -> None:
+		"""An ellipse is rotated by its own transform, which is taken back too."""
+		for direction in YAxisDirection:
+			with self.subTest(direction=direction):
+				ellipse = Ellipse(
+					Point2D(30, 20), 9, 4, direction=Vector2D(3, 1), fill=HatchFill(RGBAColor(0, 0, 0), distance=7, angle=20)
+				)
+				root =    _Render(ellipse, direction=direction)
+				pattern = root[0][0].get("patternTransform")
+				angle, centerX, centerY = findall(r"[-.\d]+", root[1].get("transform"))
+				sign =    1 if direction is YAxisDirection.Down else -1
+				for point in ((0, 3.5), (7, 3.5)):
+					x, y = self._Absolute(
+						*point, pattern, f"translate({-float(centerX)},{-float(centerY)})", f"rotate({angle})",
+						f"translate({centerX},{centerY})"
+					)
+
+					self.assertAlmostEqual(3.5, (sign * y * cos(radians(20)) - x * sin(radians(20))) % 7, 2)
+
+	def test_Unsupported(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Render(Circle(Point2D(0, 0), 1, fill=WaveFill(RGBAColor(0, 0, 0))))
+
+		self.assertEqual("Pattern is not supported by 'SVGRenderer'.", str(context.exception))
+		self.assertEqual(1, len(context.exception.__notes__))
 
 
 class Rotation(Testcase):

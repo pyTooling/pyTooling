@@ -469,47 +469,37 @@ suites.
 The idea is known from Java: JUnit's ``@DisplayName`` gives a test class or method a name of its own beside its
 identifier, and ``@Nested`` classes form a hierarchy of test suites.
 
+
 .. _TESTING/Competitors/Allure:
 
 Allure
 ======
 
-Source: :gh:`allure-python <allure-framework/allure-python>`, on PyPI as
-`allure-pytest <https://pypi.org/project/allure-pytest/>`__.
+Source: :gh:`allure-python <allure-framework/allure-python>`, on PyPI as :pypi:`allure-pytest`.
+Version 2.17.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * The names are written into Allure's own result files, which Allure Report reads, not into the JUnit XML report.
 * A test is still collected by its name; the decorators add names, they don't mark what is a test.
-* The hierarchy (``@allure.parent_suite``, ``@allure.suite``, ``@allure.sub_suite``, or ``@allure.epic`` /
-  ``feature`` / ``story``) is stated per test, not taken from the packages and modules the tests live in.
+* A name replacing a level of the hierarchy (``@allure.parent_suite``, ``@allure.suite``, ``@allure.sub_suite``) is
+  stated at a test or its class. The doc-string of a package or module isn't used.
+
+.. rubric:: Standoff
+
+* The hierarchy is taken from the packages, modules and classes the tests live in.
+* The node ID of a test isn't changed.
+* A test's description is its doc-string, unless a decorator states another one.
 
 .. rubric:: Advantages
 
 * ``@allure.title`` may refer to a test's parameters, e.g. ``"Login as {login}"``, and every decorator has a runtime
   form (``allure.dynamic.title()``).
 * ``@allure.description`` takes Markdown, and the report attaches steps, screenshots and logs to a test.
+* A test can be classified and linked: by severity, tags, links to an issue, and by a second hierarchy of epics,
+  features and stories.
+* Allure Report shows the results in a browser.
 
-.. _TESTING/Competitors/Ward:
-
-Ward
-====
-
-Source: `ward <https://pypi.org/project/ward/>`__, last released as 0.68.0b0 in 2023.
-
-.. rubric:: Disadvantages
-
-* A test runner of its own, not a pytest plugin, so pytest's plugins and fixtures don't apply.
-* Still a beta release, and not released since December 2023.
-
-.. rubric:: Standoff
-
-* ``@test("description")`` collects a function by its decorator, whatever it is named - as
-  :deco:`~pyTooling.Testing.testcase` does.
-
-.. rubric:: Advantages
-
-* The description is a format string, filled with the test's parameters and fixtures.
 
 .. _TESTING/Competitors/pytest-plugins:
 
@@ -517,6 +507,7 @@ pytest-testdox and pytest-describe
 ==================================
 
 Source: :gh:`pytest-testdox <renanivo/pytest-testdox>`, :gh:`pytest-describe <pytest-dev/pytest-describe>`.
+Versions 3.1.0 and 3.2.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -525,18 +516,39 @@ Source: :gh:`pytest-testdox <renanivo/pytest-testdox>`, :gh:`pytest-describe <py
 * pytest-describe nests tests in ``describe_*`` functions; with ``describe_docstrings``, a block is named by its
   doc-string's first line, which then replaces the function name in the node ID.
 
+.. rubric:: Standoff
+
+* pytest-testdox takes the readable name of a test and of a class from a decorator (``@pytest.mark.it``,
+  ``@pytest.mark.describe``), and doesn't change the node ID.
+* pytest-describe collects the functions inside a block whatever they are named, as marked methods are collected here.
+
 .. rubric:: Advantages
 
-* pytest-describe collects the functions inside a block whatever they are named, and its nesting needs no classes.
+* pytest-testdox shows the readable names in the terminal, while the tests are running.
+* pytest-describe's nesting needs no classes, and a fixture defined in a block is valid in this block only.
+* pytest-describe can apply the same tests to several blocks (``@behaves_like``).
+
 
 .. _TESTING/Competitors/unittest:
 
 unittest
 ========
 
-Source: the standard library's :mod:`unittest`.
+Source: the standard library's :mod:`unittest`. Python 3.15, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * :meth:`~unittest.TestCase.shortDescription` returns the first line of a test's doc-string, which the text runner
   prints in verbose mode. pytest doesn't report it, and there is no name for a class or a module.
+* A test is collected by its name, which begins with ``test``.
+
+.. rubric:: Standoff
+
+* :class:`~pyTooling.Testing.Testcase` is derived from :class:`unittest.TestCase`, so it has the same assertions,
+  fixtures and subtests.
+* The doc-string of a test describes it in the results.
+
+.. rubric:: Advantages
+
+* It's part of the standard library, and runs the tests without pytest.
+* A :class:`~unittest.TestSuite` arranges tests in any hierarchy and order, independent of modules and classes.

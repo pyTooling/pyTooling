@@ -391,7 +391,7 @@ class Resolver(metaclass=ExtendedType, slots=True):
 	up the path closes a cycle and isn't followed. The downloads of one level run in parallel.
 
 	Each requirement keeps what resolving it came to (:class:`ResolutionStatus`): a requirement whose project the index
-	doesn't know, or whose selected release it can't describe, is reported as an
+	doesn't know, which no release matches, or whose selected release the index can't describe, is reported as an
 	:exc:`~pyTooling.Dependency.UnresolvedRequirementWarning` to a :class:`~pyTooling.Warning.WarningCollector`, and
 	stays in the resolution. A server error or a failed connection of the index is reported as a critical
 	:exc:`~pyTooling.Dependency.PackageIndexFailureWarning`. The selected releases are connected in the index's
@@ -815,6 +815,10 @@ class Resolver(metaclass=ExtendedType, slots=True):
 
 			if (release := self._SelectRelease(requirement._project, requirement._requirement.specifier)) is None:
 				requirement._status = ResolutionStatus.NoMatchingRelease
+				WarningCollector.Raise(UnresolvedRequirementWarning(
+					f"Package '{requirement._requirement.name}' has no release matching '{requirement._requirement}'.",
+					projectName=requirement._requirement.name
+				))
 				continue
 
 			requirement._release = release

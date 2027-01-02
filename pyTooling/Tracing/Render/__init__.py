@@ -765,6 +765,8 @@ class Renderer(Generic[_FigureType], metaclass=ExtendedType, slots=True):
 	LINE:    ClassVar[str] = "#404040"    #: Color of the line spanning the pipeline or a called workflow.
 	QUEUED:  ClassVar[str] = "#d3d3d3"    #: Color of a bar showing the time a job waited for a runner.
 
+	_INDENTATION: ClassVar[str] = "\u00a0" * 4  #: Text in front of a row's label for each level of its depth.
+
 	_layout: GanttLayout     #: The layout drawn by this renderer.
 	_title:  str             #: The chart's title.
 	_colors: dict[str, str]  #: The color of every category of the layout.

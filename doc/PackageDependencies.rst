@@ -13,6 +13,37 @@ version of which other package, where those packages are published, and what the
 .. #contents:: Table of Contents
    :depth: 2
 
+.. _DEPENDENCIES/Layers:
+
+Layers
+######
+
+Six layers lead from a license to a table of dependencies in a documentation. A layer uses the layers below it, not only
+the next one. For example, a release searches the license of a classifier in
+:data:`~pyTooling.Licensing.LICENSES_BY_CLASSIFIER`.
+
+.. pytooling:canvas::
+   :caption: The layers, from the dependency table (another package) down to the licenses.
+   :alt:     Layers of classes from the dependency table of pyTooling.Sphinx down to the licenses.
+
+   from DependencyDrawings import drawLayers
+
+   canvas = drawLayers()
+
+Dependency table
+  |rarr| The directive ``dependency-table`` of pyTooling.Sphinx shows a resolution as a table, see
+  :external+pyToolSphinx:ref:`DIR/DependencyTable`.
+Resolver
+  |rarr| It selects a release for each requirement, and follows the release's requirements, see
+  :ref:`DEPENDENCIES/Resolver`.
+Python packages
+  |rarr| The data model for Python: a package index, its projects and their releases, and the files stating
+  requirements, see :ref:`DEPENDENCIES/Python`.
+Packages
+  |rarr| The data model for any kind of package, see :ref:`DEPENDENCIES/DataModel`.
+License expressions and licenses
+  |rarr| The license of a release, e.g. ``MIT AND Apache-2.0``, and the known licenses, see :ref:`LICENSING`.
+
 .. _DEPENDENCIES/DataModel:
 
 Data Model
@@ -133,6 +164,29 @@ dependency graph is otherwise thousands of HTTP requests wide.
 
    Without it, importing :mod:`pyTooling.Dependency.Python` raises an exception naming the extra. The generic data
    model in :mod:`pyTooling.Dependency` has no such requirement.
+
+.. _DEPENDENCIES/License:
+
+License of a Release
+####################
+
+The license is found when the details of a release are loaded. The sources are read in this order, and the first one
+which is a license expression pyTooling can read wins:
+
+#. The :ref:`license overrides <DEPENDENCIES/LicenseOverrides>` of the package index. If they state a license for the
+   release, no other source is read.
+#. The field ``license_expression``: an SPDX license expression (:pep:`639`).
+#. The field ``license``, if there is no ``license_expression``. It's free text, so it only helps if the text is an
+   SPDX license expression, too.
+#. The first classifier starting with ``License ::``, if it means exactly one license. ``License :: OSI Approved :: BSD
+   License`` means several licenses, so nothing is guessed. ``License :: Other/Proprietary License`` becomes a
+   :class:`~pyTooling.Licensing.ProprietaryLicense`, and ``License :: Public Domain`` a
+   :class:`~pyTooling.Licensing.PublicDomain`.
+
+The result is the release's :attr:`~pyTooling.Dependency.PackageVersion.LicenseExpression`. If nothing was found, it's
+an :class:`~pyTooling.Licensing.UnknownLicense`, which keeps the published text
+(:attr:`~pyTooling.Dependency.PackageVersion.PublishedLicense`), and an
+:class:`~pyTooling.Dependency.UnknownLicenseWarning` is reported. Its notes name what the package index published.
 
 .. _DEPENDENCIES/LicenseOverrides:
 
@@ -296,6 +350,136 @@ resolved before stays resolved. Checks needing no download - marker, cycle, limi
 :attr:`~pyTooling.Dependency.PackageVersion.DependsOn`) stays what it was: it attaches *every* release matching a
 requirement, not the one a resolver selects.
 
+.. _DEPENDENCIES/Resolver/Steps:
+
+Steps
+=====
+
+A tree is resolved level by level. A requirement which can't pass a step leaves the steps with a
+:class:`~pyTooling.Dependency.Resolver.ResolutionStatus` and has no dependencies.
+
+.. pytooling:canvas::
+   :caption: The steps (blue), what they read (orange), and the status a requirement can get (green).
+   :alt:     Steps of resolving the requirements of one level, and the loop to the next level.
+
+   from DependencyDrawings import drawResolution
+
+   canvas = drawResolution()
+
+#. **Take the requirements.** If a list requires a project twice, the later requirement replaces the earlier one. In
+   requirements files, the statement of the including file wins over the one of the included file, and gets the extras
+   of both (:attr:`~pyTooling.Dependency.Python.RequirementsFile.AllRequirements`).
+#. **Check the requirement.** The marker is checked only if the resolver has an environment. A cycle is found by the
+   project's name: it's required further up the path already. The requirement then refers to the release selected there.
+#. **Look up the project.** The package index is asked for the project and the list of its releases.
+#. **Select a release.** The newest release matching the specifier is selected, as far as the policy for pre-releases
+   admits it. Nothing else is regarded: neither if a release was yanked, nor which versions of Python it supports
+   (``requires_python``).
+#. **Describe the release.** The package index is asked for the details of the selected release: its requirements, its
+   :ref:`license <DEPENDENCIES/License>` and its URLs.
+#. **Connect the releases.** The selected release becomes a dependency of the requiring release in the dependency graph.
+#. **Collect its requirements.** They are the requirements of the next level. With the strategy
+   :attr:`~pyTooling.Dependency.Resolver.ResolutionStrategy.Eager`, it follows immediately. With
+   :attr:`~pyTooling.Dependency.Resolver.ResolutionStrategy.Lazy`, it's resolved when the dependencies are asked for.
+
+.. _DEPENDENCIES/Resolver/Requests:
+
+Requests to the Package Index
+=============================
+
+There are two requests, each relative to the URL of the index's JSON API:
+
+``<project>/json``
+  |rarr| once per project: the releases with their files.
+``<project>/<version>/json``
+  |rarr| once per **selected** release: its requirements, license and URLs. The details of all other releases aren't
+  downloaded.
+
+A level needs two rounds: first all projects, then all selected releases. The requests of a round run in parallel.
+
+The :class:`~pyTooling.Dependency.Python.PythonPackageIndex` keeps the projects, the details of their releases, and the
+names of unknown projects. So resolvers sharing an index ask for nothing twice. A failure of the index is remembered by
+the resolver only: another resolver asks again.
+
+.. note::
+
+   The parallel requests aren't repeated after a failure. A single request is repeated up to four times. It's sent by
+   :meth:`~pyTooling.Dependency.Python.PythonPackageIndex.DownloadProject`, and by reading a property like
+   :attr:`Release.Requirements <pyTooling.Dependency.Python.Release.Requirements>`, if the release's details aren't
+   loaded yet.
+
+.. _DEPENDENCIES/Resolver/Extras:
+
+Extras and Markers
+==================
+
+A package index publishes the requirements of a release as one list. A marker says when a requirement applies:
+
+.. code-block:: text
+
+   click >= 8.0
+   colorama >= 0.4; sys_platform == "win32"
+   ruamel.yaml ~= 0.19; extra == "yaml"
+
+:attr:`Release.Requirements <pyTooling.Dependency.Python.Release.Requirements>` groups them by extra:
+
+* ``None`` is the group of the requirements without an extra. A requirement for a platform or for some versions of
+  Python belongs to it, too, like ``colorama`` above.
+* Each extra is a group. ``code_style`` and ``code-style`` are the same extra. A requirement naming several extras
+  (``extra == "xml" or extra == "all"``) belongs to each of these groups.
+
+The resolver follows the group ``None``, and the group of each extra the requirement names: ``pyTooling[yaml]`` follows
+two groups. :attr:`ResolvedRequirement.Extra <pyTooling.Dependency.Resolver.ResolvedRequirement.Extra>` tells which
+extra a dependency belongs to.
+
+Without an environment, the other markers aren't evaluated. So the tree has the dependencies of all platforms and all
+versions of Python.
+
+.. _DEPENDENCIES/Resolver/Warnings:
+
+Warnings per Step
+=================
+
+A :ref:`critical warning <WARNING>` needs a :class:`~pyTooling.Warning.WarningCollector`, otherwise resolving stops.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 46 38 16
+
+   * - Warning
+     - Reported by
+     - Critical
+   * - :class:`~pyTooling.Dependency.UnparsableRequirementWarning`
+     - reading a file
+     - yes
+   * - :class:`~pyTooling.Dependency.UnresolvedRequirementWarning`
+     - *Look up*, *Select*, *Describe*
+     - no
+   * - :class:`~pyTooling.Dependency.PackageIndexFailureWarning`
+     - *Look up*, *Describe*
+     - yes
+   * - :class:`~pyTooling.Dependency.ResolutionTimeoutWarning`
+     - *Look up*, *Describe*
+     - yes
+   * - :class:`~pyTooling.Dependency.UnsupportedVersionWarning`
+     - *Look up*
+     - yes
+   * - :class:`~pyTooling.Dependency.UnknownLicenseWarning`
+     - *Describe*
+     - no
+   * - :class:`~pyTooling.Dependency.UnparsableURLWarning`
+     - *Describe*
+     - no
+   * - :class:`~pyTooling.Dependency.UndeclaredExtraMarkerWarning`
+     - *Describe*
+     - no
+   * - :class:`~pyTooling.Dependency.UndeclaredExtraWarning`
+     - *Collect*
+     - yes
+
+There is no warning if a marker doesn't apply, a cycle is closed, or the limit is reached. Only the requirement's status
+tells it. All warnings are explained in :ref:`DEPENDENCIES/Exceptions`.
+
 
 .. _DEPENDENCIES/Exceptions:
 
@@ -324,8 +508,9 @@ declare). Requirements of a release whose marker names an extra the release does
 :class:`~pyTooling.Dependency.UndeclaredExtraMarkerWarning`. A license that can't be resolved is reported as an
 :class:`~pyTooling.Dependency.UnknownLicenseWarning`, a project URL that isn't a URL as an
 :class:`~pyTooling.Dependency.UnparsableURLWarning`. A requirement a :class:`~pyTooling.Dependency.Resolver.Resolver`
-can't resolve, because the index doesn't know its project or can't describe the selected release, is reported as an
-:class:`~pyTooling.Dependency.UnresolvedRequirementWarning`; it stays in the resolution, with the reason as its status.
+can't resolve, because the index doesn't know its project, no release matches it, or the index can't describe the
+selected release, is reported as an :class:`~pyTooling.Dependency.UnresolvedRequirementWarning`; it stays in the
+resolution, with the reason as its status.
 Shared license overrides read from the copy shipped with pyTooling, because fetching them failed, are reported as a
 :class:`~pyTooling.Dependency.PackageOverridesFetchWarning`.
 
@@ -385,34 +570,45 @@ JSON API without installing anything, with the license of every release and hand
 :class:`~pyTooling.Dependency.Python.LicenseOverrides` for packages whose metadata states none. The tools below are
 command-line tools first, or parse a requirements file only.
 
-.. _DEPENDENCIES/pipdeptree:
+
+.. _DEPENDENCIES/Competitors/pipdeptree:
 
 pipdeptree
 ==========
 
-Source: :gh:`pipdeptree <tox-dev/pipdeptree>`, on PyPI as `pipdeptree <https://pypi.org/project/pipdeptree/>`__.
+Source: :gh:`pipdeptree <tox-dev/pipdeptree>`, on PyPI as :pypi:`pipdeptree`. Version 4.2.23, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* A command-line tool: a program receives its tree as text, JSON, Mermaid or Graphviz, not as objects.
+* It's a command-line tool: a program receives its tree as text, JSON, Mermaid or Graphviz, not as objects. Its Python
+  function ``render()`` returns the same texts, for the installed packages only.
+
+.. rubric:: Standoff
+
+* Both read the dependencies of a package or a requirements file from an index without installing it: pipdeptree by
+  ``from-index``.
+* Both write the dependencies as Graphviz file.
 
 .. rubric:: Advantages
 
-* Shows the installed environment, and reports conflicting requirements and cycles.
-* ``from-index`` resolves a package or a requirements file against an index without installing it, and
-  ``from-lock`` reads a resolved :pep:`751` lock file.
+* It shows the installed environment, and reports conflicting requirements and cycles.
+* ``from-lock`` reads a resolved :pep:`751` lock file.
 * ``--summary`` reports package counts, depth, conflicts, cycles, licenses and size.
+* It shows, which packages need a package (``--reverse``).
+* It writes a software bill of materials (CycloneDX).
 
-.. _DEPENDENCIES/pipgrip:
+
+.. _DEPENDENCIES/Competitors/pipgrip:
 
 pipgrip
 =======
 
-Source: :gh:`pipgrip <ddelange/pipgrip>`, on PyPI as `pipgrip <https://pypi.org/project/pipgrip/>`__.
+Source: :gh:`pipgrip <ddelange/pipgrip>`, on PyPI as :pypi:`pipgrip`. Version 0.13.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* A command-line tool: its result is a list of pins or a tree, as text or JSON.
+* It's a command-line tool: its result is a list of pins or a tree, as text or JSON.
+* It calls ``pip`` for each package, and builds a wheel, if the index has no metadata for it.
 
 .. rubric:: Standoff
 
@@ -422,45 +618,61 @@ Source: :gh:`pipgrip <ddelange/pipgrip>`, on PyPI as `pipgrip <https://pypi.org/
 
 .. rubric:: Advantages
 
-* Installs the resolved tree, and combines the trees of several packages into one set of pins.
+* It installs the resolved tree, and combines the trees of several packages into one set of pins.
+* If there is no solution, it explains which requirements are in conflict.
+* It writes the pins as a lock file.
 
-.. _DEPENDENCIES/johnnydep:
+
+.. _DEPENDENCIES/Competitors/johnnydep:
 
 johnnydep
 =========
 
-Source: :gh:`johnnydep <wimglenn/johnnydep>`, on PyPI as `johnnydep <https://pypi.org/project/johnnydep/>`__.
+Source: :gh:`johnnydep <wimglenn/johnnydep>`, on PyPI as :pypi:`johnnydep`. Version 2.1.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* A command-line tool printing a tree of names and summaries.
+* Its class ``JohnnyDist`` describes one requirement and the release selected for it. The other releases are version
+  numbers only, without their dependencies.
+* A license is a text, as the package states it. It isn't parsed into an SPDX license expression.
+* It needs the program ``uv``, which is installed as a dependency.
 
 .. rubric:: Standoff
 
 * Both read a package's dependencies from the index, not from the installed environment.
+* Both offer the dependencies as a tree of objects to a program.
 
 .. rubric:: Advantages
 
-* Resolves a package's tree into pinned versions (``--output-format pinned``).
+* It resolves a package's tree into pinned versions (``--output-format pinned``).
+* Its command-line tool prints the tree as a table with selected fields, or writes JSON, YAML, TOML or Graphviz.
 
-.. _DEPENDENCIES/requirements-parser:
+
+.. _DEPENDENCIES/Competitors/requirements-parser:
 
 requirements-parser
 ===================
 
-Source: :gh:`requirements-parser <madpah/requirements-parser>`, on PyPI as
-`requirements-parser <https://pypi.org/project/requirements-parser/>`__.
+Source: :gh:`requirements-parser <madpah/requirements-parser>`, on PyPI as :pypi:`requirements-parser`.
+Version 0.13.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* Options traversing the local file system are not handled, so a ``-r`` reference to another file isn't followed.
+* It returns the requirements of all files as one sequence, and detects no cycle of files.
   :meth:`RequirementsFile.Parse <pyTooling.Dependency.Python.RequirementsFile.Parse>` reads the referenced files as
   a tree, keeps which file a requirement was stated in, and raises a
   :exc:`~pyTooling.Dependency.CircularRequirementsFileError` for a cycle. A file two files reference is read once; the
   second ``-r`` line is a :class:`~pyTooling.Dependency.Python.RequirementsFileReference` to it.
+* It doesn't read the releases of a requirement from an index.
+
+.. rubric:: Standoff
+
+* Both follow a ``-r`` reference to another file.
+* Both skip a constraints file (``-c``) and the options for an index.
 
 .. rubric:: Advantages
 
-* Parses editables, version control URIs, hashes and URLs, which
+* It parses editables, version control URIs and URLs, which
   :meth:`RequirementsFile.Parse <pyTooling.Dependency.Python.RequirementsFile.Parse>` skips as instructions to the
   installer.
+* It reports each skipped option as a warning of Python.

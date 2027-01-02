@@ -44,8 +44,10 @@ Render a software execution trace as an interactive Gantt chart with :term:`plot
    See :ref:`high-level help <TRACING/Render/Plotly>` for explanations and usage examples.
 """
 from datetime                 import datetime, timedelta
+from math                     import ceil
 from pathlib                  import Path
 from typing                   import Any, ClassVar, Optional as Nullable
+from unicodedata              import east_asian_width
 
 from pyTooling.Common         import getFullyQualifiedName, StringEnum
 from pyTooling.Decorators     import export, readonly
@@ -76,6 +78,15 @@ _HOVER_TEMPLATE = (
 )
 """Hover text of a bar or line, filled from the fields composed by :meth:`PlotlyRenderer._Hover`."""
 
+_BOTTOM_MARGIN = 60
+"""Height of the time axis with its ticks and title in pixels."""
+
+_LABEL_GAP = 10
+"""Space between the labels and the rows in pixels."""
+
+_LEGEND_GAP = 10
+"""Space between the legend and the rows in pixels."""
+
 
 @export
 class PlotlyJavaScript(StringEnum):
@@ -94,7 +105,7 @@ class PlotlyRenderer(Renderer[Figure]):
 
 	Every row shows its timespan's name, indented by its depth. The pipeline and a called workflow are a line from their
 	begin to their end, dashed while running. A job's bar is colored by its row's category, a waiting bar is light gray,
-	and a running bar is hatched. A bar too short to see is widened to a visible minimum.
+	and a running bar is hatched. A bar too short to see is widened to a visible minimum. The legend is above the rows.
 
 	The chart can be zoomed and panned. Hovering a bar or line shows the timespan's name, its absolute begin and end, and
 	its duration. The legend shows the same statistics as
@@ -330,22 +341,41 @@ class PlotlyRenderer(Renderer[Figure]):
 				showlegend=not running or False not in lines
 			))
 
+		# plotly computes the size of texts in the browser, so the space for labels and legend is estimated
+		legendTitle =  self.LegendTitle()
+		lineHeight =   1.3 * self._fontSize
+		legendHeight = lineHeight * (legendTitle.count("\n") + 1) + (max(lineHeight, 16) + 3) * len(figure.data) + 5
+		labels =       [self._INDENTATION * row.Depth + row.Name for row in rows]
+		labelWidth =   max(self._EstimateWidth(label) for label in labels) + _LABEL_GAP
+		rowsHeight =   self._rowHeight * max(len(rows), 12)
+		top =          3 * self._fontSize + legendHeight + _LEGEND_GAP
+		# plotly limits a legend above the rows to half of the chart's height
+		height =       max(top + rowsHeight + _BOTTOM_MARGIN, 2 * legendHeight)
+
 		monospace = {"family": MONOSPACE_FONT_FAMILIES, "size": self._fontSize}
 		figure.update_layout(
-			title={"text": self._EscapeText(self._title)},
+			title={
+				"text":    self._EscapeText(self._title),
+				"yref":    "container",
+				"y":       1.0,
+				"yanchor": "top",
+				"pad":     {"t": self._fontSize}
+			},
 			template="plotly_white",
 			barmode="overlay",
 			width=self._width,
-			height=160 + self._rowHeight * max(len(rows), 12),
+			height=height,
+			margin={"l": labelWidth, "t": top, "b": _BOTTOM_MARGIN},
 			font={"size": self._fontSize},
 			hoverlabel={"align": "left"},
 			legend={
-				"title": {"text": self._Preformatted(self.LegendTitle()), "font": monospace},
+				"title": {"text": self._Preformatted(legendTitle), "font": monospace},
 				"font": monospace,
+				"tracegroupgap": 0,
 				"x": 1.0,
-				"y": 1.0,
+				"y": 1 + _LEGEND_GAP / rowsHeight,
 				"xanchor": "right",
-				"yanchor": "top",
+				"yanchor": "bottom",
 				"bgcolor": "rgba(255, 255, 255, 0.95)",
 				"bordercolor": "#cccccc",
 				"borderwidth": 1
@@ -361,13 +391,36 @@ class PlotlyRenderer(Renderer[Figure]):
 		figure.update_yaxes(
 			tickmode="array",
 			tickvals=list(range(len(rows))),
-			ticktext=["\u00a0" * 2 * row.Depth + self._EscapeText(row.Name) for row in rows],
+			ticktext=[self._EscapeText(label) for label in labels],
+			# only a label inside of the rows is aligned to the left, so it's moved to the left by the labels' width
+			ticklabelposition="inside",
+			ticklabelstandoff=-labelWidth,
+			ticklabeloverflow="allow",
 			range=[len(rows) - 0.5, -0.5],
-			showgrid=False,
-			automargin=True
+			showgrid=False
 		)
 
 		return figure
+
+	def _EstimateWidth(self, text: str) -> int:
+		"""
+		Estimate the width of a text in the proportional font of the labels.
+
+		The estimate is for a wide font like Verdana, as the font depends on the browser.
+
+		:param text: The text.
+		:returns:    The width in pixels.
+		"""
+		width = 0.0
+		for character in text:
+			if character.isspace():
+				width += 0.35
+			elif east_asian_width(character) in "FW":
+				width += 1.4
+			else:
+				width += 0.65
+
+		return ceil(width * self._fontSize)
 
 	@staticmethod
 	def _EscapeText(text: str) -> str:

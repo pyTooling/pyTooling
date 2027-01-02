@@ -122,7 +122,7 @@ class Settings(Testcase):
 		self.assertIs(NodePlacement.NetworkSimplex, layout.NodePlacement)
 		self.assertIs(EdgeRouting.Orthogonal, layout.EdgeRouting)
 		self.assertIs(EdgeLabelPosition.Center, layout.EdgeLabelPosition)
-		self.assertEqual(Font("monospace", 10), layout.Font)
+		self.assertEqual(Font("monospace", 10, isMonospaced=True), layout.Font)
 		self.assertEqual(4, layout.Padding)
 		self.assertEqual(BoxStyle(), layout.DefaultBoxStyle)
 		self.assertEqual(20, layout.VertexSpacing)

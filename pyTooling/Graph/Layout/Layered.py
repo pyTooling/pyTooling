@@ -548,7 +548,7 @@ class LayeredLayout(
 		nodePlacement:     _NodePlacement = NodePlacement.NetworkSimplex,
 		edgeRouting:       _EdgeRouting = EdgeRouting.Orthogonal,
 		edgeLabelPosition: _EdgeLabelPosition = EdgeLabelPosition.Center,
-		font:              _Font = Font("monospace", 10),
+		font:              _Font = Font("monospace", 10, isMonospaced=True),
 		padding:           float = 4,
 		defaultBoxStyle:   BoxStyle = BoxStyle(),
 		vertexSpacing:     float = 20,
@@ -595,7 +595,8 @@ class LayeredLayout(
 		:param edgeRouting:       Optional, kind of the edges' routes. Default: ``EdgeRouting.Orthogonal``.
 		:param edgeLabelPosition: Optional, position of the edges' labels along their routes. Default:
 		                          ``EdgeLabelPosition.Center``.
-		:param font:              Optional, font of the labels, which sizes the boxes. Default: ``Font("monospace", 10)``.
+		:param font:              Optional, font of the labels, which sizes the boxes. Default:
+		                          ``Font("monospace", 10, isMonospaced=True)``.
 		:param padding:           Optional, distance between a label and the border of its box. Default: ``4``.
 		:param defaultBoxStyle:   Optional, style of a vertex' box, for which the box style function returns ``None``:
 		                          its label centered, or in a header row above the ports of the west and east side.

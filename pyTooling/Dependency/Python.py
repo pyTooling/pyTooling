@@ -548,7 +548,9 @@ class RequirementsFile(metaclass=ExtendedType, slots=True):
 
 		**The file's order is kept**, and **the nearer statement wins**: a requirement stated in this file overrides
 		the same package required by a referenced file, wherever the two stand, because that is the constraint the
-		entrypoint was written for. Overriding keeps the position, so every package is yielded exactly once.
+		entrypoint was written for. Overriding keeps the position, so every package is yielded exactly once. Like pip, it
+		gets **the extras of all its statements**: ``pyTooling >= 10.0`` overriding ``pyTooling[yaml]`` is yielded as
+		``pyTooling[yaml] >= 10.0``. Such a requirement is a copy, the stated ones aren't changed.
 
 		.. code-block:: text
 
@@ -564,10 +566,13 @@ class RequirementsFile(metaclass=ExtendedType, slots=True):
 		:returns: A generator of requirements, deduplicated by canonical package name, in the order stated.
 		"""
 		collected: set[RequirementsFile] = set()
+		extras:    dict[str, set[str]] =   {}
 
 		def collect(requirementsFile: RequirementsFile) -> dict[str, Requirement]:
 			"""
 			Nested function for recursion.
+
+			The extras of every statement are collected in ``extras``.
 
 			:param requirementsFile: The file to collect the requirements of.
 			:returns:                The file's requirements and the ones it references, by canonical package name.
@@ -580,6 +585,7 @@ class RequirementsFile(metaclass=ExtendedType, slots=True):
 				if isinstance(entry, Requirement):
 					name = canonicalize_name(entry.name)
 					requirements[name] = stated[name] = entry
+					extras.setdefault(name, set()).update(entry.extras)
 				else:
 					referenced = entry if isinstance(entry, RequirementsFile) else entry._target
 					if referenced not in collected:
@@ -590,7 +596,13 @@ class RequirementsFile(metaclass=ExtendedType, slots=True):
 
 			return requirements
 
-		yield from collect(self).values()
+		for name, requirement in collect(self).items():
+			if extras[name] != requirement.extras:
+				extended =        Requirement(str(requirement))
+				extended.extras = extras[name]
+				yield extended
+			else:
+				yield requirement
 
 	def __len__(self) -> int:
 		"""
@@ -2074,7 +2086,8 @@ class Release(PackageVersion, LazyLoadableMixin):
 
 		The requirements are sorted into the extras they belong to. A requirement lands under ``None`` when it has no
 		marker at all, and also when its marker conditions it on the *environment* rather than on an extra -
-		``importlib-resources; python_version < "3.7"`` is required unconditionally, just not everywhere. A
+		``importlib-resources; python_version < "3.7"`` is required unconditionally, just not everywhere. A requirement
+		naming several extras - ``lxml; extra == "xml" or extra == "all"`` - lands under each of them. A
 		requirement naming an extra the release does not declare is reported as an
 		:exc:`~pyTooling.Dependency.UndeclaredExtraMarkerWarning`, and a license that can't be resolved as an
 		:exc:`~pyTooling.Dependency.UnknownLicenseWarning` (see :meth:`_ResolveLicense`), each to a
@@ -2118,11 +2131,12 @@ class Release(PackageVersion, LazyLoadableMixin):
 					self._requirements[None].append(req)
 					continue
 
-				for name in namedExtras:
-					if (extra := extras.get(canonicalize_name(name))) is not None:
-						self._requirements[extra].append(req)
-						break
-				else:
+				# a marker can name an extra twice, e.g. for two platforms
+				declared = [extras[name] for name in dict.fromkeys(map(canonicalize_name, namedExtras)) if name in extras]
+				for extra in declared:
+					self._requirements[extra].append(req)
+
+				if len(declared) == 0:
 					brokenRequirements.append(req)
 
 			if len(brokenRequirements) > 0:

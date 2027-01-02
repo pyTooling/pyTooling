@@ -10,6 +10,86 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.14.0 - unreleased <pyTooling/pyTooling/releases/v10.14.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Cartesian2D`
+
+     * A :class:`~pyTooling.Cartesian2D.Groups.Group2D` can have an identifier, CSS classes and a tooltip. The
+       :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes them as ``id``, ``class`` and ``<title>``, so a
+       script or a stylesheet finds the group in the SVG image, and a browser shows the tooltip
+       (:ref:`STRUCT/Cartesian2D/Group2D/SVG`). :meth:`Component.Draw()
+       <pyTooling.Cartesian2D.Components.Component.Draw>` takes them, too.
+     * Parameter ``identifierPrefix`` of the :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` keeps identifiers
+       unique, when an HTML page embeds several images.
+     * Parameter ``isMonospaced`` of :class:`~pyTooling.Cartesian2D.Drawing.Font`: in an SVG image, a text in a
+       monospaced font is as wide as computed, whatever font the viewer has.
+     * :class:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis` converts times into coordinates of a diagram, and
+       chooses primary and secondary ticks, which are round in hours, minutes, seconds, or in a given unit. A
+       :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle` has the fonts, colors, lines and distances of a
+       diagram (:ref:`STRUCT/Cartesian2D/Components/Diagram`). The axis is horizontal or vertical.
+     * :class:`~pyTooling.Cartesian2D.Components.Diagram.NumberAxis` is an axis of numbers, vertical or horizontal.
+       :meth:`NumberAxis.FromValues() <pyTooling.Cartesian2D.Components.Diagram.NumberAxis.FromValues>` chooses a range,
+       which encloses the values, and begins and ends at a tick. Large and small numbers have a power of ten behind the
+       title (:ref:`STRUCT/Cartesian2D/Components/NumberAxis`).
+     * :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis` has a name per category, like the rows or columns
+       of a chart, and converts the ID of a category into a coordinate.
+     * :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox` draws up to four axes, grid lines, stripes,
+       titles and a legend around a plot area, in which the caller draws the data. Its parts have CSS classes in an SVG
+       image. If there are negative values, the axes cross each other at zero
+       (:ref:`STRUCT/Cartesian2D/Components/DiagramCrossing`).
+     * Parameter ``characters`` of :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` names LaTeX code for a
+       character. A control character, which LaTeX doesn't accept, is drawn as an empty box, and reported by an
+       :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` (:ref:`RENDER/Cartesian2D/TikZ/Characters`).
+     * :class:`~pyTooling.Cartesian2D.Drawing.HatchFill`, :class:`~pyTooling.Cartesian2D.Drawing.CrossHatchFill` and
+       :class:`~pyTooling.Cartesian2D.Drawing.DotFill` are fills with a pattern of lines or dots, so a reader
+       distinguishes areas without colors. All renderers draw them (:ref:`STRUCT/Cartesian2D/PatternFill`).
+
+   * :mod:`pyTooling.Tracing`
+
+     * :class:`~pyTooling.Tracing.Render.Cartesian2D.Cartesian2DRenderer` draws the Gantt chart of a trace as SVG image,
+       TikZ picture, PNG or PDF. The bar of a running job is hatched. An SVG image has tooltips, and fits a light and a
+       dark page (:ref:`TRACING/Render/Cartesian2D`).
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Dependency`
+
+     * A requirement, whose marker names several extras (``extra == "xml" or extra == "all"``), was a requirement of
+       the first one only.
+     * If a requirements file states a package, which an included file states with extras, the extras were lost. Like
+       pip, :attr:`RequirementsFile.AllRequirements <pyTooling.Dependency.Python.RequirementsFile.AllRequirements>`
+       combines the extras of all statements.
+     * A :class:`~pyTooling.Dependency.Resolver.Resolver` didn't report a requirement, which no release matches. It's an
+       :class:`~pyTooling.Dependency.UnresolvedRequirementWarning` now.
+
+   .. rubric:: Documentation
+
+   * The page about package dependencies shows the layers from a license to a dependency table
+     (:ref:`DEPENDENCIES/Layers`), and explains how requirements are resolved
+     (:ref:`DEPENDENCIES/Resolver/Steps`) and how the license of a release is found (:ref:`DEPENDENCIES/License`).
+
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Tracing.Render`
+
+     * The legend of a Gantt chart is above the rows, and the chart is higher by the legend's height. It was within the
+       rows and covered bars. ``MatplotlibRenderer(layout, legendLocation="upper right")`` places it there again.
+     * An unknown ``legendLocation`` raises a :exc:`ValueError`, when the
+       :class:`~pyTooling.Tracing.Render.Matplotlib.MatplotlibRenderer` is created.
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Tracing.Render`
+
+     * The rows of a Gantt chart are indented by their depth. The labels were aligned to the right, so the indentation
+       wasn't visible.
+     * :class:`~pyTooling.Tracing.Render.Matplotlib.MatplotlibRenderer`: the ticks of the time axis are round in
+       seconds, minutes or hours. They were e.g. at 1:40, 3:20 and 5:00.
+     * :class:`~pyTooling.Tracing.Render.Matplotlib.MatplotlibRenderer`: a ``legendLocation`` beside the rows, like
+       ``"outside right upper"``, is supported. It raised a :exc:`ValueError`.
+
 .. topic:: :gh:`v10.13.0 - 31.12.2026 <pyTooling/pyTooling/releases/v10.13.0>`
 
    .. rubric:: New Features

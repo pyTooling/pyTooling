@@ -31,7 +31,7 @@
 """
 The same tree measurements implemented with `anytree <https://pypi.org/project/anytree/>`__, as a reference.
 """
-from anytree import Node
+from anytree import Node, PreOrderIter
 
 from . import PerformanceTest
 
@@ -54,6 +54,34 @@ class Tree(PerformanceTest):
 			return func
 
 		self.runTests(wrapper, self.COUNTS[:-1])
+
+	def test_AddLongAncestorChain(self) -> None:
+		def wrapper(count: int):
+			def func():
+				parentNode = Node(0)
+				for i in range(1, count):
+					parentNode = Node(i, parent=parentNode)
+
+			return func
+
+		# the time to add a node grows with its depth
+		self.runTests(wrapper, self.COUNTS[:-1])
+
+	def test_Iterate(self) -> None:
+		def wrapper(count: int):
+			rootNode = Node("root")
+			for i in range(10):
+				branch = Node(i, parent=rootNode)
+				for j in range(1, count // 10):
+					Node(j, parent=branch)
+
+			def func():
+				for _ in PreOrderIter(rootNode):
+					pass
+
+			return func
+
+		self.runTests(wrapper, self.COUNTS)
 
 	def test_AddFlatTree(self) -> None:
 		def run(count: int):

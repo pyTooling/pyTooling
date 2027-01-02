@@ -32,7 +32,7 @@
 Unit tests for :mod:`pyTooling.Cartesian2D.Render.Matplotlib`.
 """
 from importlib.util                          import find_spec
-from math                                    import sqrt
+from math                                    import cos, radians, sin, sqrt
 from pathlib                                 import Path
 from struct                                  import unpack
 from tempfile                                import TemporaryDirectory
@@ -48,12 +48,13 @@ from pyTooling.Cartesian2D                   import Angle, Point2D, Offset2D, Si
                                                     CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups            import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing           import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
-                                                    CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
+                                                    CurrentColor, Stroke, Fill, PatternFill, HatchFill, \
+                                                    CrossHatchFill, DotFill, Font, LineSegment2D, ArcSegment2D, \
                                                     EllipticalArcSegment2D, QuadraticBezierSegment2D, \
-                                                    CubicBezierSegment2D, Polygon, Rectangle, CorneredPolygon, Circle, \
-                                                    Ellipse, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                                    EllipticalSector, EllipticalSegment, Path as DrawablePath, \
-                                                    Polyline, Text
+                                                    CubicBezierSegment2D, Polygon, Rectangle, Square, CorneredPolygon, \
+                                                    Circle, Ellipse, CircularSector, CircularSegment, Annulus, \
+                                                    AnnularSector, EllipticalSector, EllipticalSegment, \
+                                                    Path as DrawablePath, Polyline, Text
 from pyTooling.Exceptions                    import MissingDependencyError
 from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 from pyTooling.Testing                       import Testcase
@@ -501,6 +502,17 @@ class Artists(Testcase):
 
 		self.assertEqual((11, 22), circle.center)
 
+	def test_Group_SVGAttributes(self) -> None:
+		"""The identifier, the CSS classes and the tooltip of a group are for SVG images only."""
+		circle =  Circle(Point2D(1, 2), 1, stroke=BLACK)
+		plain =   Group2D(Offset2D(10, 20), (circle.Copy(), ))
+		tooltip = Group2D(Offset2D(10, 20), (circle, ), identifier="axis", cssClasses=("top", ), tooltip="Time")
+
+		self.assertEqual(
+			MatplotlibRenderer(_Canvas(plain)).Render(),
+			MatplotlibRenderer(_Canvas(tooltip)).Render()
+		)
+
 	def test_Marker(self) -> None:
 		group =  Group2D(Offset2D(10, 20))
 		circle = Circle(Point2D(5, 5), 3, stroke=BLACK, parent=group)
@@ -588,6 +600,114 @@ class Styles(Testcase):
 		circle = self._Circle(fill=Fill(RGBAColor(0, 0, 255)))
 
 		self.assertEqual((0.0, 0.0, 1.0, 1.0), circle.get_facecolor())
+
+
+class WaveFill(PatternFill):
+	"""A pattern no renderer knows."""
+
+
+@skipUnless(HAS_MATPLOTLIB, "Needs matplotlib, installed by the extra 'pyTooling[diagram]'.")
+class Patterns(Testcase):
+	def _Artists(self, element: object, direction: YAxisDirection = YAxisDirection.Down) -> list:
+		canvas = Canvas2D(direction, Size2D(100, 50), (element, ))
+		return list(MatplotlibRenderer(canvas)._RenderElement(element))
+
+	def _Pixels(self, element: object) -> object:
+		"""The red component of the pixels of a PNG image of 20 x 20 pixels; row 0 is y = 0."""
+		from io               import BytesIO
+		from matplotlib.image import imread
+
+		canvas = Canvas2D(YAxisDirection.Down, Size2D(20, 20), (element, ))
+		return imread(BytesIO(MatplotlibRenderer(canvas, dpi=72).Render()))[:, :, 0]
+
+	def test_HatchFill(self) -> None:
+		"""The lines are drawn before the outline, and cut off at the area's border."""
+		square =         Rectangle(
+			Point2D(0, 0), Point2D(8, 0), Point2D(8, 8), Point2D(0, 8), stroke=BLACK,
+			fill=HatchFill(RGBAColor(0, 0, 255, 0.5), lineWidth=1.5, angle=0)
+		)
+		lines, outline = self._Artists(square)
+		border, _ =      lines.get_transformed_clip_path_and_affine()
+
+		self.assertListEqual([[0, 2], [8, 2], [0, 6], [8, 6], [0, 10], [8, 10]], lines.get_path().vertices.tolist())
+		self.assertEqual((0.0, 0.0, 1.0, 0.5), lines.get_edgecolor())
+		self.assertEqual(1.5, lines.get_linewidth())
+		self.assertEqual(0, lines.get_facecolor()[3])
+		self.assertListEqual([[0, 0], [8, 0], [8, 8], [0, 8], [0, 0]], border.vertices.tolist())
+		self.assertEqual((0.0, 0.0, 0.0, 1.0), outline.get_edgecolor())
+		self.assertEqual(0, outline.get_facecolor()[3])
+
+	def test_Background(self) -> None:
+		circle =               Circle(
+			Point2D(5, 5), 3, fill=HatchFill(CurrentColor(), background=RGBAColor(255, 255, 0))
+		)
+		background, lines, _ = self._Artists(circle)
+		extents =              background.get_path().get_extents()
+
+		self.assertEqual((1.0, 1.0, 0.0, 1.0), background.get_facecolor())
+		self.assertEqual(0, background.get_linewidth())
+		self.assertEqual((0.0, 0.0, 0.0, 1.0), lines.get_edgecolor())
+		for expected, value in zip((2, 2, 8, 8), extents.extents.tolist()):
+			self.assertAlmostEqual(expected, value)
+
+	def test_CrossHatchFill(self) -> None:
+		square =   Square(
+			Point2D(0, 0), Point2D(4, 0), Point2D(4, 4), Point2D(0, 4), fill=CrossHatchFill(CurrentColor(), angle=0)
+		)
+		lines, _ = self._Artists(square)
+
+		self.assertListEqual(
+			[[0, 2], [4, 2], [0, 6], [4, 6], [2, 0], [2, 4], [6, 0], [6, 4]], lines.get_path().vertices.tolist()
+		)
+
+	def test_DotFill(self) -> None:
+		square =  Square(
+			Point2D(0, 0), Point2D(3, 0), Point2D(3, 3), Point2D(0, 3),
+			fill=DotFill(RGBAColor(0, 0, 255), radius=0.75, angle=0)
+		)
+		dots, _ = self._Artists(square)
+		extents = dots.get_path().get_extents()
+
+		self.assertEqual((0.0, 0.0, 1.0, 1.0), dots.get_facecolor())
+		self.assertEqual(0, dots.get_linewidth())
+		for expected, value in zip((1.25, 1.25, 2.75, 2.75), extents.extents.tolist()):
+			self.assertAlmostEqual(expected, value)
+
+	def test_Frame(self) -> None:
+		"""A pattern is fixed to the origin of the drawing: the offset and the rotation of the group are taken back."""
+		for direction in YAxisDirection:
+			with self.subTest(direction=direction):
+				fill =  HatchFill(CurrentColor(), distance=7, angle=20)
+				group = Group2D(Offset2D(13, 11), (Circle(Point2D(1, 2), 9, fill=fill), ), rotation=65)
+				lines = self._Artists(group, direction)[0]
+				for x, y in lines.get_path().vertices.tolist():
+					self.assertAlmostEqual(3.5, (y * cos(radians(20)) - x * sin(radians(20))) % 7)
+
+	def test_Pixels(self) -> None:
+		"""Lines of one pixel with a distance of 4 pixels from y = 1.5, cut off at the border, by the format PNG."""
+		pixels = self._Pixels(Rectangle(
+			Point2D(2, 0), Point2D(10, 0), Point2D(10, 20), Point2D(2, 20),
+			fill=HatchFill(RGBAColor(0, 0, 0), lineWidth=2, angle=0)
+		))
+
+		self.assertListEqual([1, 0, 0, 1] * 5, pixels[:, 5].round().tolist())
+		self.assertListEqual([1] * 2 + [0] * 8 + [1] * 10, pixels[2, :].round().tolist())
+
+	def test_Pixels_Annulus(self) -> None:
+		"""The hole of an annulus has no dots."""
+		pixels = self._Pixels(
+			Annulus(Point2D(10, 10), 5, 10, fill=HatchFill(RGBAColor(0, 0, 0), distance=1, lineWidth=0.9, angle=0))
+		)
+
+		self.assertLess(pixels[10, 2], 0.3)
+		self.assertEqual(1, pixels[10, 10])
+
+	def test_Unsupported(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = self._Artists(Circle(Point2D(0, 0), 1, fill=WaveFill(RGBAColor(0, 0, 0))))
+
+		self.assertEqual("Pattern is not supported by 'MatplotlibRenderer'.", str(context.exception))
+		self.assertEqual(1, len(context.exception.__notes__))
 
 
 @skipUnless(HAS_MATPLOTLIB, "Needs matplotlib, installed by the extra 'pyTooling[diagram]'.")

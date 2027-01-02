@@ -45,7 +45,7 @@ from pyTooling.Decorators          import export, readonly
 from pyTooling.MetaClasses         import ExtendedType
 from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Cartesian2D         import ArcCorner, Corner
-from pyTooling.Cartesian2D.Drawing import CurrentColor, Fill, Font, RGBAColor, Stroke
+from pyTooling.Cartesian2D.Drawing import CurrentColor, Fill, Font, PatternFill, RGBAColor, Stroke
 
 
 _Font = Font
@@ -64,9 +64,9 @@ _Corner = Corner
 @export
 class TextStyle(metaclass=ExtendedType, slots=True):
 	"""
-	The style of the texts in a row or cell, where it differs from the style of the box.
+	The style of the texts in a row, cell or category, where it differs from the style of the box or diagram.
 
-	It can't be changed after creation, so any number of rows and cells can share it.
+	It can't be changed after creation, so any number of rows, cells and categories can share it.
 	"""
 
 	_font: Nullable[_Font]  #: Font of the texts, or ``None`` for the font of the box.
@@ -81,16 +81,23 @@ class TextStyle(metaclass=ExtendedType, slots=True):
 		                   box.
 		:raises TypeError: If parameter 'font' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
 		:raises TypeError: If parameter 'fill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError: If parameter 'fill' is of type :class:`~pyTooling.Cartesian2D.Drawing.PatternFill`.
 		"""
 		if font is not None and not isinstance(font, Font):
 			ex = TypeError("Parameter 'font' is not of type 'Font'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(font)}'.")
 			raise ex
 
-		if fill is not None and not isinstance(fill, Fill):
-			ex = TypeError("Parameter 'fill' is not of type 'Fill'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
-			raise ex
+		if fill is not None:
+			if not isinstance(fill, Fill):
+				ex = TypeError("Parameter 'fill' is not of type 'Fill'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				raise ex
+			elif isinstance(fill, PatternFill):
+				ex = TypeError("Parameter 'fill' is a pattern.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				ex.add_note("Use 'Fill' for a text.")
+				raise ex
 
 		self._font = font
 		self._fill = fill
@@ -143,7 +150,7 @@ class StructureStyle(metaclass=ExtendedType, slots=True):
 
 	def __init__(
 		self,
-		font:        _Font = Font("monospace", 10),
+		font:        _Font = Font("monospace", 10, isMonospaced=True),
 		*,
 		nameFont:    Nullable[_Font] = None,
 		textFill:    Fill = Fill(CurrentColor()),
@@ -162,7 +169,7 @@ class StructureStyle(metaclass=ExtendedType, slots=True):
 		Initializes a style from fonts, colors, lines and distances.
 
 		:param font:        Optional, font of the rows. The kind, the description and the headlines are written in a smaller
-		                    size of it. Default: ``Font("monospace", 10)``.
+		                    size of it. Default: ``Font("monospace", 10, isMonospaced=True)``.
 		:param nameFont:    Optional, font of the box' name. Default: ``None``, the bold font.
 		:param textFill:    Optional, color of the texts. Default: ``Fill(CurrentColor())``.
 		:param mutedFill:   Optional, color of the description and the headlines. Default:
@@ -185,8 +192,10 @@ class StructureStyle(metaclass=ExtendedType, slots=True):
 		:raises TypeError:  If parameter 'nameFont' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
 		:raises ValueError: If parameter 'textFill' is None.
 		:raises TypeError:  If parameter 'textFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError:  If parameter 'textFill' is of type :class:`~pyTooling.Cartesian2D.Drawing.PatternFill`.
 		:raises ValueError: If parameter 'mutedFill' is None.
 		:raises TypeError:  If parameter 'mutedFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError:  If parameter 'mutedFill' is of type :class:`~pyTooling.Cartesian2D.Drawing.PatternFill`.
 		:raises TypeError:  If parameter 'headerFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
 		:raises TypeError:  If parameter 'bodyFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
 		:raises TypeError:  If parameter 'outline' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
@@ -222,6 +231,11 @@ class StructureStyle(metaclass=ExtendedType, slots=True):
 			elif not isinstance(fill, Fill):
 				ex = TypeError(f"Parameter '{name}' is not of type 'Fill'.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				raise ex
+			elif isinstance(fill, PatternFill):
+				ex = TypeError(f"Parameter '{name}' is a pattern.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				ex.add_note("Use 'Fill' for a text.")
 				raise ex
 
 		for name, area in (
@@ -274,12 +288,13 @@ class StructureStyle(metaclass=ExtendedType, slots=True):
 					raise ex
 
 		characterWidth =  font.CharacterWidth
+		isMonospaced =    font.IsMonospaced
 		twoCharacters =   2 * characterWidth * size
 		self._font =      font
-		self._smallFont = Font(font.Family, self._SMALL * size, characterWidth=characterWidth)
+		self._smallFont = Font(font.Family, self._SMALL * size, characterWidth=characterWidth, isMonospaced=isMonospaced)
 		self._nameFont =  nameFont
 		if nameFont is None:
-			self._nameFont = Font(font.Family, size, bold=True, characterWidth=characterWidth)
+			self._nameFont = Font(font.Family, size, bold=True, characterWidth=characterWidth, isMonospaced=isMonospaced)
 
 		self._textFill =    textFill
 		self._mutedFill =   mutedFill
@@ -410,3 +425,301 @@ class StructureStyle(metaclass=ExtendedType, slots=True):
 		:returns: The distance.
 		"""
 		return self._indentation
+
+
+@export
+class DiagramStyle(metaclass=ExtendedType, slots=True):
+	"""
+	The style of a diagram: its fonts, colors, lines and distances.
+
+	It can't be changed after creation, so any number of diagrams can share it. The other fonts and the distances follow
+	from the font, if they aren't given. By default, texts and the lines of an axis have the
+	:class:`~pyTooling.Cartesian2D.Drawing.CurrentColor`, while grid lines and stripes are translucent, so a diagram fits
+	a light and a dark page.
+	"""
+
+	_BOLD:  ClassVar[float] = 1.1   #: Average width of a bold character, relative to the font.
+	_SMALL: ClassVar[float] = 0.85  #: Size of the small font, relative to the font.
+
+	_font:                _Font             #: Font of the categories.
+	_titleFont:           _Font             #: Font of the diagram's title.
+	_smallFont:           _Font             #: Font of the tick labels and the axes' titles.
+	_textFill:            Fill              #: Color of the texts.
+	_mutedFill:           Fill              #: Color of the axes' titles.
+	_axisLine:            Nullable[Stroke]  #: Line and ticks of an axis, or ``None``.
+	_gridLine:            Nullable[Stroke]  #: Lines in the plot area at the ticks of an axis, or ``None``.
+	_stripeFill:          Nullable[Fill]    #: Area of every second category, or ``None``.
+	_padding:             float             #: Distance of the texts from each other and from the plot area.
+	_indentation:         float             #: Indentation of nested categories.
+	_primaryTickLength:   float             #: Length of a tick with a label.
+	_secondaryTickLength: float             #: Length of a tick between them, or ``0`` for no secondary ticks.
+
+	def __init__(
+		self,
+		font:                _Font = Font("sans-serif", 9, characterWidth=0.55),
+		*,
+		titleFont:           Nullable[_Font] = None,
+		smallFont:           Nullable[_Font] = None,
+		textFill:            Fill = Fill(CurrentColor()),
+		mutedFill:           Fill = Fill(RGBAColor(118, 118, 118)),
+		axisLine:            Nullable[Stroke] = Stroke(1, CurrentColor()),
+		gridLine:            Nullable[Stroke] = Stroke(0.5, RGBAColor(128, 128, 128, 0.35)),
+		stripeFill:          Nullable[Fill] = Fill(RGBAColor(128, 128, 128, 0.08)),
+		padding:             Nullable[float] = None,
+		indentation:         Nullable[float] = None,
+		primaryTickLength:   float = 4.0,
+		secondaryTickLength: float = 0.0
+	) -> None:
+		"""
+		Initializes a style from fonts, colors, lines and distances.
+
+		:param font:                Optional, font of the categories. Default:
+		                            ``Font("sans-serif", 9, characterWidth=0.55)``.
+		:param titleFont:           Optional, font of the diagram's title. Default: ``None``, the bold font.
+		:param smallFont:           Optional, font of the tick labels and the axes' titles. Default: ``None``, the font in
+		                            0.85 times its size.
+		:param textFill:            Optional, color of the texts. Default: ``Fill(CurrentColor())``.
+		:param mutedFill:           Optional, color of the axes' titles. Default: ``Fill(RGBAColor(118, 118, 118))``,
+		                            a gray.
+		:param axisLine:            Optional, line and ticks of an axis, or ``None`` for no lines. Default:
+		                            ``Stroke(1, CurrentColor())``.
+		:param gridLine:            Optional, lines in the plot area at the primary ticks, or ``None`` for no lines.
+		                            Default: ``Stroke(0.5, RGBAColor(128, 128, 128, 0.35))``, a thin translucent gray line.
+		:param stripeFill:          Optional, area of every second category, or ``None`` for no stripes. Default:
+		                            ``Fill(RGBAColor(128, 128, 128, 0.08))``, a translucent gray.
+		:param padding:             Optional, distance of the texts from each other and from the plot area. Default:
+		                            ``None``, 0.6 times the font's size.
+		:param indentation:         Optional, indentation of nested categories. Default: ``None``, 1.3 times the font's
+		                            size.
+		:param primaryTickLength:   Optional, length of a tick with a label, or ``0`` to draw only the label. Default:
+		                            ``4.0``.
+		:param secondaryTickLength: Optional, length of a tick between them, or ``0`` for no secondary ticks. Default:
+		                            ``0``.
+		:raises ValueError:         If parameter 'font' is None.
+		:raises TypeError:          If parameter 'font' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
+		:raises TypeError:          If parameter 'titleFont' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
+		:raises TypeError:          If parameter 'smallFont' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
+		:raises ValueError:         If parameter 'textFill' is None.
+		:raises TypeError:          If parameter 'textFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError:          If parameter 'textFill' is of type :class:`~pyTooling.Cartesian2D.Drawing.PatternFill`.
+		:raises ValueError:         If parameter 'mutedFill' is None.
+		:raises TypeError:          If parameter 'mutedFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError:          If parameter 'mutedFill' is of type :class:`~pyTooling.Cartesian2D.Drawing.PatternFill`.
+		:raises TypeError:          If parameter 'axisLine' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
+		:raises TypeError:          If parameter 'gridLine' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
+		:raises TypeError:          If parameter 'stripeFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError:          If parameter 'padding' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'padding' is negative.
+		:raises TypeError:          If parameter 'indentation' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'indentation' is negative.
+		:raises ValueError:         If parameter 'primaryTickLength' is None.
+		:raises TypeError:          If parameter 'primaryTickLength' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'primaryTickLength' is negative.
+		:raises ValueError:         If parameter 'secondaryTickLength' is None.
+		:raises TypeError:          If parameter 'secondaryTickLength' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'secondaryTickLength' is negative.
+		"""
+		if font is None:
+			raise ValueError("Parameter 'font' is None.")
+		elif not isinstance(font, Font):
+			ex = TypeError("Parameter 'font' is not of type 'Font'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(font)}'.")
+			raise ex
+
+		for name, otherFont in (
+			("titleFont", titleFont),
+			("smallFont", smallFont)
+		):
+			if otherFont is not None and not isinstance(otherFont, Font):
+				ex = TypeError(f"Parameter '{name}' is not of type 'Font'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(otherFont)}'.")
+				raise ex
+
+		for name, fill in (
+			("textFill",  textFill),
+			("mutedFill", mutedFill)
+		):
+			if fill is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(fill, Fill):
+				ex = TypeError(f"Parameter '{name}' is not of type 'Fill'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				raise ex
+			elif isinstance(fill, PatternFill):
+				ex = TypeError(f"Parameter '{name}' is a pattern.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				ex.add_note("Use 'Fill' for a text.")
+				raise ex
+
+		for name, stroke in (
+			("axisLine", axisLine),
+			("gridLine", gridLine)
+		):
+			if stroke is not None and not isinstance(stroke, Stroke):
+				ex = TypeError(f"Parameter '{name}' is not of type 'Stroke'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(stroke)}'.")
+				raise ex
+
+		if stripeFill is not None and not isinstance(stripeFill, Fill):
+			ex = TypeError("Parameter 'stripeFill' is not of type 'Fill'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(stripeFill)}'.")
+			raise ex
+
+		for name, distance in (
+			("padding",     padding),
+			("indentation", indentation)
+		):
+			if distance is not None:
+				if not isinstance(distance, (int, float)):
+					ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(distance)}'.")
+					raise ex
+				elif distance < 0:
+					ex = ValueError(f"Parameter '{name}' is negative.")
+					ex.add_note(f"Got value '{distance}'.")
+					raise ex
+
+		for name, length in (
+			("primaryTickLength",   primaryTickLength),
+			("secondaryTickLength", secondaryTickLength)
+		):
+			if length is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(length, (int, float)):
+				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(length)}'.")
+				raise ex
+			elif length < 0:
+				ex = ValueError(f"Parameter '{name}' is negative.")
+				ex.add_note(f"Got value '{length}'.")
+				raise ex
+
+		size =            font.Size
+		characterWidth =  font.CharacterWidth
+		self._font =      font
+		self._titleFont = titleFont
+		self._smallFont = smallFont
+		if titleFont is None:
+			self._titleFont = Font(font.Family, size, bold=True, characterWidth=self._BOLD * characterWidth)
+
+		if smallFont is None:
+			self._smallFont = Font(font.Family, self._SMALL * size, characterWidth=characterWidth)
+
+		self._textFill =    textFill
+		self._mutedFill =   mutedFill
+		self._axisLine =    axisLine
+		self._gridLine =    gridLine
+		self._stripeFill =  stripeFill
+		self._padding =     0.6 * size if padding is None else padding
+		self._indentation = 1.3 * size if indentation is None else indentation
+
+		self._primaryTickLength =   primaryTickLength
+		self._secondaryTickLength = secondaryTickLength
+
+	@readonly
+	def Font(self) -> _Font:
+		"""
+		Read-only property to access the font of the categories (:attr:`_font`).
+
+		:returns: The font.
+		"""
+		return self._font
+
+	@readonly
+	def TitleFont(self) -> _Font:
+		"""
+		Read-only property to access the font of the diagram's title (:attr:`_titleFont`).
+
+		:returns: The font.
+		"""
+		return self._titleFont
+
+	@readonly
+	def SmallFont(self) -> _Font:
+		"""
+		Read-only property to access the font of the tick labels and the axes' titles (:attr:`_smallFont`).
+
+		:returns: The font.
+		"""
+		return self._smallFont
+
+	@readonly
+	def TextFill(self) -> Fill:
+		"""
+		Read-only property to access the color of the texts (:attr:`_textFill`).
+
+		:returns: The color.
+		"""
+		return self._textFill
+
+	@readonly
+	def MutedFill(self) -> Fill:
+		"""
+		Read-only property to access the color of the axes' titles (:attr:`_mutedFill`).
+
+		:returns: The color.
+		"""
+		return self._mutedFill
+
+	@readonly
+	def AxisLine(self) -> Nullable[Stroke]:
+		"""
+		Read-only property to access the line and ticks of an axis (:attr:`_axisLine`).
+
+		:returns: The line, or ``None``, if no lines are drawn.
+		"""
+		return self._axisLine
+
+	@readonly
+	def GridLine(self) -> Nullable[Stroke]:
+		"""
+		Read-only property to access the lines in the plot area at the primary ticks (:attr:`_gridLine`).
+
+		:returns: The line, or ``None``, if no lines are drawn.
+		"""
+		return self._gridLine
+
+	@readonly
+	def StripeFill(self) -> Nullable[Fill]:
+		"""
+		Read-only property to access the area of every second category (:attr:`_stripeFill`).
+
+		:returns: The area, or ``None``, if no stripes are drawn.
+		"""
+		return self._stripeFill
+
+	@readonly
+	def Padding(self) -> float:
+		"""
+		Read-only property to access the distance of the texts from each other and from the plot area (:attr:`_padding`).
+
+		:returns: The distance.
+		"""
+		return self._padding
+
+	@readonly
+	def Indentation(self) -> float:
+		"""
+		Read-only property to access the indentation of nested categories (:attr:`_indentation`).
+
+		:returns: The distance.
+		"""
+		return self._indentation
+
+	@readonly
+	def PrimaryTickLength(self) -> float:
+		"""
+		Read-only property to access the length of a tick with a label (:attr:`_primaryTickLength`).
+
+		:returns: The length.
+		"""
+		return self._primaryTickLength
+
+	@readonly
+	def SecondaryTickLength(self) -> float:
+		"""
+		Read-only property to access the length of a tick between those with a label (:attr:`_secondaryTickLength`).
+
+		:returns: The length.
+		"""
+		return self._secondaryTickLength

@@ -56,17 +56,18 @@ from xml.etree.ElementTree         import Element, SubElement, indent, tostring
 from pyTooling.Decorators          import export, readonly
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
-from pyTooling.Cartesian2D         import Point2D, BaseVector2D, Offset2D, Element2D, Segment2D, SweepDirection
+from pyTooling.Cartesian2D         import Point2D, BaseVector2D, Offset2D, Element2D, Segment2D, SweepDirection, \
+                                          DuplicateIdentifierError, toSineAndCosine
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Port, Label
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
-                                          LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
-                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
-                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
-                                          AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
-                                          Polyline, Text
+                                          StyleMixin, PatternFill, HatchFill, CrossHatchFill, DotFill, LineSegment2D, \
+                                          ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
+                                          CubicBezierSegment2D, Polygon, Triangle, RightTriangle, IsoscelesTriangle, \
+                                          EquilateralTriangle, Trapezium, Parallelogram, Rectangle, Square, Rhombus, \
+                                          Kite, Circle, Ellipse, RegularPolygon, CorneredPolygon, CircularSector, \
+                                          CircularSegment, Annulus, AnnularSector, EllipticalSector, \
+                                          EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -90,6 +91,9 @@ class SVGRenderer(Renderer[str, Element]):
 	<pyTooling.Cartesian2D.Drawing.CurrentColor>` is written as ``currentColor``, so the image takes the text color of
 	the page it is embedded in. A font's family is written as is, e.g. ``monospace``.
 
+	A pattern (:class:`~pyTooling.Cartesian2D.Drawing.PatternFill`) is written as ``<pattern>`` in the image's ``<defs>``,
+	once for all areas it looks the same in. Its identifier is composed of the values of the pattern.
+
 	Each drawable element is rendered to an :class:`~xml.etree.ElementTree.Element`; :mod:`xml.etree.ElementTree` escapes
 	texts and attribute values and writes the document.
 	"""
@@ -107,29 +111,42 @@ class SVGRenderer(Renderer[str, Element]):
 		FontStyle.Slanted: {"font-style": "oblique"}
 	}  #: Attribute ``font-style`` per posture of the letters.
 
-	_title:   Nullable[str]  #: Title of the image, or ``None``.
-	_yFactor: int            #: Factor turning a y-coordinate of the drawing into one of the image: ``-1`` or ``1``.
+	_title:            Nullable[str]       #: Title of the image, or ``None``.
+	_identifierPrefix: Nullable[str]       #: Text put before each group's and pattern's identifier, or ``None``.
+	_yFactor:          int                 #: Factor from a y-coordinate of the drawing to the image's: ``-1`` or ``1``.
+	_patterns:         dict[str, Element]  #: The patterns of the rendered image, by identifier.
 
 	def __init__(
 		self,
-		element: Union[Canvas2D, Element2D],
+		element:          Union[Canvas2D, Element2D],
 		*,
-		margin:  float = 0.0,
-		title:   Nullable[str] = None
+		margin:           float = 0.0,
+		title:            Nullable[str] = None,
+		identifierPrefix: Nullable[str] = None
 	) -> None:
 		"""
 		Initializes an SVG renderer for a canvas, a group or a drawable element.
 
-		:param element:     The canvas, group or drawable element to draw.
-		:param margin:      Optional, space added on each side of the drawn area. Default: ``0.0``.
-		:param title:       Optional, title of the image, written as ``<title>``. Default: ``None``, no title.
-		:raises ValueError: If parameter 'element' is None.
-		:raises TypeError:  If parameter 'element' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` or
-		                    :class:`~pyTooling.Cartesian2D.Element2D`.
-		:raises ValueError: If parameter 'margin' is None.
-		:raises TypeError:  If parameter 'margin' is not of type :class:`float` or :class:`int`.
-		:raises ValueError: If parameter 'margin' is negative.
-		:raises TypeError:  If parameter 'title' is not of type :class:`str`.
+		An identifier is unique in the whole HTML page. When a page embeds several images inline, each image needs another
+		prefix.
+
+		:param element:          The canvas, group or drawable element to draw.
+		:param margin:           Optional, space added on each side of the drawn area. Default: ``0.0``.
+		:param title:            Optional, title of the image, written as ``<title>``. Default: ``None``, no title.
+		:param identifierPrefix: Optional, text put before the identifier of each group and pattern. Default: ``None``, no
+		                         prefix.
+		:raises ValueError:      If parameter 'element' is None.
+		:raises TypeError:       If parameter 'element' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` or
+		                         :class:`~pyTooling.Cartesian2D.Element2D`.
+		:raises ValueError:      If parameter 'margin' is None.
+		:raises TypeError:       If parameter 'margin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:      If parameter 'margin' is negative.
+		:raises TypeError:       If parameter 'title' is not of type :class:`str`.
+		:raises TypeError:       If parameter 'identifierPrefix' is not of type :class:`str`.
+		:raises ValueError:      If parameter 'identifierPrefix' is empty.
+		:raises ValueError:      If parameter 'identifierPrefix' isn't a valid begin of an identifier. |br|
+		                         An identifier starts with a letter or underscore, followed by letters, digits, underscores
+		                         and hyphens.
 		"""
 		super().__init__(element, margin=margin)
 
@@ -138,8 +155,25 @@ class SVGRenderer(Renderer[str, Element]):
 			ex.add_note(f"Got type '{getFullyQualifiedName(title)}'.")
 			raise ex
 
-		self._title =   title
-		self._yFactor = -1 if self._direction is YAxisDirection.Up else 1
+		if identifierPrefix is not None:
+			if not isinstance(identifierPrefix, str):
+				ex = TypeError("Parameter 'identifierPrefix' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(identifierPrefix)}'.")
+				raise ex
+			elif identifierPrefix == "":
+				raise ValueError("Parameter 'identifierPrefix' is empty.")
+			elif Group2D._NAME_PATTERN.fullmatch(identifierPrefix) is None:
+				ex = ValueError("Parameter 'identifierPrefix' isn't a valid begin of an identifier.")
+				ex.add_note(f"Got value '{identifierPrefix}'.")
+				ex.add_note(
+					"An identifier starts with a letter or underscore, followed by letters, digits, underscores and hyphens."
+				)
+				raise ex
+
+		self._title =            title
+		self._identifierPrefix = identifierPrefix
+		self._yFactor =          -1 if self._direction is YAxisDirection.Up else 1
+		self._patterns =         {}
 
 	@readonly
 	def Title(self) -> Nullable[str]:
@@ -150,6 +184,16 @@ class SVGRenderer(Renderer[str, Element]):
 		"""
 		return self._title
 
+	@readonly
+	def IdentifierPrefix(self) -> Nullable[str]:
+		"""
+		Read-only property to access the text put before each group's and pattern's identifier
+		(:attr:`_identifierPrefix`).
+
+		:returns: The prefix, or ``None``, if the identifiers are written as they are.
+		"""
+		return self._identifierPrefix
+
 	def Render(self) -> str:
 		"""
 		Render the drawing as an SVG image.
@@ -157,10 +201,16 @@ class SVGRenderer(Renderer[str, Element]):
 		The document is indented by tabs. The lines of a text of several lines stay on the line of their ``<text>``
 		element, because whitespace in a text with ``xml:space="preserve"`` is drawn.
 
-		:returns:                The SVG document as text, without XML declaration.
-		:raises EmptyGroupError: If the drawn area is the bounding box of a canvas or group without children.
-		:raises TypeError:       If the drawing holds an element, which isn't drawable.
+		:returns:                         The SVG document as text, without XML declaration.
+		:raises EmptyGroupError:          If the drawn area is the bounding box of a canvas or group without children.
+		:raises TypeError:                If the drawing holds an element, which isn't drawable.
+		:raises TypeError:                If the drawing holds an area with a pattern of an unknown class.
+		:raises DuplicateIdentifierError: If two groups of the drawing have the same identifier. |br|
+		                                  Put a copied group without identifier into a group with its own identifier.
+		:raises DuplicateIdentifierError: If a group and a pattern of the drawing have the same identifier.
 		"""
+		self._patterns = {}
+
 		extent = self.Extent
 		number = self._FormatNumber
 		width =  number(extent._maxX - extent._minX)
@@ -177,17 +227,40 @@ class SVGRenderer(Renderer[str, Element]):
 		if self._title is not None:
 			SubElement(root, "title").text = self._title
 
+		# WORKAROUND: Python <3.12
+		# 'Element.extend' replaces a TypeError raised by a generator, so the elements are collected by 'tuple' before.
 		element = self._element
 		if isinstance(element, Canvas2D) and element._rotation == 0:
 			for child in element._children:
-				root.extend(self._RenderElement(child))
+				root.extend(tuple(self._RenderElement(child)))  # WORKAROUND: Python <3.12
 		elif isinstance(element, Canvas2D):
 			frame = SubElement(root, "g", self._Transform(Offset2D(0, 0), element._rotation))
 			for child in element._children:
-				frame.extend(self._RenderElement(child))
+				frame.extend(tuple(self._RenderElement(child)))  # WORKAROUND: Python <3.12
 		else:
 			frame = SubElement(root, "g", self._Transform(self._AbsoluteOffset(element), self._AbsoluteRotation(element)))
-			frame.extend(self._RenderElement(element))
+			frame.extend(tuple(self._RenderElement(element)))  # WORKAROUND: Python <3.12
+
+		if len(self._patterns) > 0:
+			definitions = Element("defs")
+			definitions.extend(self._patterns.values())
+			root.insert(0 if self._title is None else 1, definitions)
+
+		identifiers = set()
+		for group in root.iter("g"):
+			if (identifier := group.get("id")) is None:
+				continue
+			elif identifier in self._patterns:
+				ex = DuplicateIdentifierError("A group and a pattern of the drawing have the same identifier.")
+				ex.add_note(f"Got identifier '{identifier}'.")
+				raise ex
+			elif identifier in identifiers:
+				ex = DuplicateIdentifierError("Two groups of the drawing have the same identifier.")
+				ex.add_note(f"Got identifier '{identifier}'.")
+				ex.add_note("Put a copied group without identifier into a group with its own identifier.")
+				raise ex
+
+			identifiers.add(identifier)
 
 		indent(root, space="\t")
 		for text in root.iter("text"):
@@ -274,6 +347,102 @@ class SVGRenderer(Renderer[str, Element]):
 				attributes["stroke-dasharray"] = f"{self._FormatNumber(dash)} {self._FormatNumber(gap)}"
 
 		return attributes
+
+	def _AreaStyle(self, element: StyleMixin) -> dict[str, str]:
+		"""
+		Create the attributes of the stroke and fill of an element, whose area can be filled by a pattern.
+
+		:param element:    The element.
+		:returns:          The attributes.
+		:raises TypeError: If the element is filled by a pattern of an unknown class.
+		"""
+		fill = element._fill
+		if not isinstance(fill, PatternFill):
+			return self._Style(element._stroke, fill)
+
+		attributes =         self._Style(element._stroke, None)
+		attributes["fill"] = f"url(#{self._Pattern(element, fill)})"
+		return attributes
+
+	def _Pattern(self, element: StyleMixin, fill: PatternFill) -> str:
+		"""
+		Create the ``<pattern>`` filling an element's area, if the image has no equal one.
+
+		A browser draws a pattern in the coordinates of the element it fills. So the ``patternTransform`` takes back the
+		offset and the rotation of the element's groups, and the rotation of an ellipse.
+
+		The identifier names all values of the pattern. So two patterns with the same identifier are equal, also if they are
+		in several images of one HTML page.
+
+		:param element:    The element.
+		:param fill:       The pattern.
+		:returns:          The identifier of the ``<pattern>``.
+		:raises TypeError: If the pattern is of an unknown class.
+		"""
+		offset =   self._AbsoluteOffset(element)
+		rotation = self._AbsoluteRotation(element)
+		if isinstance(element, Ellipse):
+			center =    Offset2D(element._center._x, element._center._y)
+			direction = element._axisDirection
+			tilt =      degrees(atan2(direction._yOffset, direction._xOffset))
+			moved =     center - center._Rotated(*toSineAndCosine(tilt))
+			offset =    offset + moved._Rotated(*toSineAndCosine(rotation))
+			rotation += tilt
+
+		angle, x, y = self._PatternFrame(fill, offset, rotation)
+
+		number = self._FormatNumber
+		size =   number(fill._distance)
+		middle = number(fill._distance / 2)
+		turn =   number(self._yFactor * angle)
+		if isinstance(fill, DotFill):
+			kind =  "dots"
+			width = number(fill._radius)
+			paint = self._Paint("fill", fill._color)
+			mark =  Element("circle", {"cx": middle, "cy": middle, "r": width})
+		elif isinstance(fill, HatchFill):
+			width = number(fill._lineWidth)
+			paint = self._Paint("stroke", fill._color)
+			if isinstance(fill, CrossHatchFill):
+				kind = "crosshatch"
+				mark = Element("path", {"d": f"M 0,{middle} H {size} M {middle},0 V {size}", "stroke-width": width})
+			else:
+				kind = "hatch"
+				mark = Element("path", {"d": f"M 0,{middle} H {size}", "stroke-width": width})
+				x =    0
+		else:
+			ex = TypeError(f"Pattern is not supported by '{self.__class__.__name__}'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+			raise ex
+
+		mark.attrib.update(paint)
+		marks = [mark]
+		parts = [kind, turn, size, width, "_".join(paint.values())]
+		if fill._background is not None:
+			background = self._Paint("fill", fill._background)
+			marks.insert(0, Element("rect", {"width": size, "height": size, **background}))
+			parts.extend(("on", "_".join(background.values())))
+
+		attributes = {"width": size, "height": size, "patternUnits": "userSpaceOnUse"}
+		transforms = [] if turn == "0" else [f"rotate({turn})"]
+		shiftX =     number(x)
+		shiftY =     number(self._yFactor * y % fill._distance)
+		if shiftX not in ("0", size) or shiftY not in ("0", size):
+			transforms.append(f"translate({shiftX},{shiftY})")
+			parts.extend(("at", shiftX, shiftY))
+
+		if len(transforms) > 0:
+			attributes["patternTransform"] = " ".join(transforms)
+
+		identifier = "-".join(parts).replace("#", "").replace(".", "_")
+		if self._identifierPrefix is not None:
+			identifier = f"{self._identifierPrefix}{identifier}"
+
+		if identifier not in self._patterns:
+			self._patterns[identifier] = pattern = Element("pattern", {"id": identifier, **attributes})
+			pattern.extend(marks)
+
+		return identifier
 
 	def _SegmentCommand(self, segment: Segment2D) -> str:
 		"""
@@ -412,7 +581,7 @@ class SVGRenderer(Renderer[str, Element]):
 		:returns:       The element.
 		"""
 		attributes = {"points": " ".join(self._Point(point) for point in polygon._points)}
-		attributes.update(self._Style(polygon._stroke, polygon._fill))
+		attributes.update(self._AreaStyle(polygon))
 		yield Element("polygon", attributes)
 
 	def _RenderCorneredPolygon(self, polygon: CorneredPolygon) -> Iterator[Element]:
@@ -430,7 +599,7 @@ class SVGRenderer(Renderer[str, Element]):
 		commands.append("Z")
 
 		attributes = {"d": " ".join(commands)}
-		attributes.update(self._Style(polygon._stroke, polygon._fill))
+		attributes.update(self._AreaStyle(polygon))
 		yield Element("path", attributes)
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[Element]:
@@ -447,7 +616,7 @@ class SVGRenderer(Renderer[str, Element]):
 			"cy": number(self._yFactor * center._y),
 			"r":  number(circle._radius)
 		}
-		attributes.update(self._Style(circle._stroke, circle._fill))
+		attributes.update(self._AreaStyle(circle))
 		yield Element("circle", attributes)
 
 	def _RenderEllipse(self, ellipse: Ellipse) -> Iterator[Element]:
@@ -472,7 +641,7 @@ class SVGRenderer(Renderer[str, Element]):
 		if angle != "0":
 			attributes["transform"] = f"rotate({angle} {x} {y})"
 
-		attributes.update(self._Style(ellipse._stroke, ellipse._fill))
+		attributes.update(self._AreaStyle(ellipse))
 		yield Element("ellipse", attributes)
 
 	def _RenderCircularSector(self, sector: CircularSector) -> Iterator[Element]:
@@ -488,7 +657,7 @@ class SVGRenderer(Renderer[str, Element]):
 		start =      self._Point(sector._ArcPoint(sector._startAngle))
 		end =        self._Point(sector._ArcPoint(sector._startAngle + sector._sweepAngle))
 		attributes = {"d": f"M {self._Point(sector._center)} L {start} A {radius},{radius} 0 {large},{sweep} {end} Z"}
-		attributes.update(self._Style(sector._stroke, sector._fill))
+		attributes.update(self._AreaStyle(sector))
 		yield Element("path", attributes)
 
 	def _RenderCircularSegment(self, segment: CircularSegment) -> Iterator[Element]:
@@ -504,7 +673,7 @@ class SVGRenderer(Renderer[str, Element]):
 		start =      self._Point(segment._ArcPoint(segment._startAngle))
 		end =        self._Point(segment._ArcPoint(segment._startAngle + segment._sweepAngle))
 		attributes = {"d": f"M {start} A {radius},{radius} 0 {large},{sweep} {end} Z"}
-		attributes.update(self._Style(segment._stroke, segment._fill))
+		attributes.update(self._AreaStyle(segment))
 		yield Element("path", attributes)
 
 	def _RenderAnnulus(self, annulus: Annulus) -> Iterator[Element]:
@@ -525,7 +694,7 @@ class SVGRenderer(Renderer[str, Element]):
 			commands.append(f"M {right} A {arcRadius},{arcRadius} 0 0,1 {left} A {arcRadius},{arcRadius} 0 0,1 {right} Z")
 
 		attributes = {"d": " ".join(commands), "fill-rule": "evenodd"}
-		attributes.update(self._Style(annulus._stroke, annulus._fill))
+		attributes.update(self._AreaStyle(annulus))
 		yield Element("path", attributes)
 
 	def _RenderAnnularSector(self, sector: AnnularSector) -> Iterator[Element]:
@@ -551,7 +720,7 @@ class SVGRenderer(Renderer[str, Element]):
 				f"A {inner},{inner} 0 {large},{1 - sweep} {innerStart} Z"
 			)
 		}
-		attributes.update(self._Style(sector._stroke, sector._fill))
+		attributes.update(self._AreaStyle(sector))
 		yield Element("path", attributes)
 
 	def _RenderEllipticalSector(self, sector: EllipticalSector) -> Iterator[Element]:
@@ -572,7 +741,7 @@ class SVGRenderer(Renderer[str, Element]):
 			sector._ArcPoint(sector._startAngle + sector._sweepAngle)
 		)
 		attributes = {"d": f"M {self._Point(sector._center)} L {start} {arc} Z"}
-		attributes.update(self._Style(sector._stroke, sector._fill))
+		attributes.update(self._AreaStyle(sector))
 		yield Element("path", attributes)
 
 	def _RenderEllipticalSegment(self, segment: EllipticalSegment) -> Iterator[Element]:
@@ -593,7 +762,7 @@ class SVGRenderer(Renderer[str, Element]):
 			segment._ArcPoint(segment._startAngle + segment._sweepAngle)
 		)
 		attributes = {"d": f"M {start} {arc} Z"}
-		attributes.update(self._Style(segment._stroke, segment._fill))
+		attributes.update(self._AreaStyle(segment))
 		yield Element("path", attributes)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[Element]:
@@ -611,13 +780,15 @@ class SVGRenderer(Renderer[str, Element]):
 			commands.append("Z")
 
 		attributes = {"d": " ".join(commands)}
-		attributes.update(self._Style(path._stroke, path._fill))
+		attributes.update(self._AreaStyle(path))
 		yield Element("path", attributes)
 
 	def _RenderText(self, text: Text) -> Iterator[Element]:
 		"""
 		Render a text as ``<text>``, a text of several lines with a ``<tspan>`` per line; a rotated text turned about its
 		position by ``transform="rotate(...)"``.
+
+		In a monospaced font, each line has its width as ``textLength``.
 
 		:param text: The text.
 		:returns:    The element.
@@ -647,12 +818,18 @@ class SVGRenderer(Renderer[str, Element]):
 		attributes["{http://www.w3.org/XML/1998/namespace}space"] = "preserve"
 		element =                                                   Element("text", attributes)
 
-		lines = text.Lines
+		lines =          text.Lines
+		characterWidth = font._characterWidth * font._size
 		if len(lines) == 1:
 			element.text = lines[0]
+			if font._isMonospaced and len(lines[0]) > 1:
+				element.set("textLength", number(len(lines[0]) * characterWidth))
 		else:
 			for line, baseline in zip(lines, baselines):
-				SubElement(element, "tspan", {"x": x, "y": number(self._yFactor * baseline)}).text = line
+				lineElement =      SubElement(element, "tspan", {"x": x, "y": number(self._yFactor * baseline)})
+				lineElement.text = line
+				if font._isMonospaced and len(line) > 1:
+					lineElement.set("textLength", number(len(line) * characterWidth))
 
 		yield element
 
@@ -661,16 +838,34 @@ class SVGRenderer(Renderer[str, Element]):
 		Render a group as ``<g>``, rotated by its rotation and moved by its offset, holding its children, the markers of
 		its ports and its labels.
 
+		The group's identifier is written as ``id``, behind the :attr:`IdentifierPrefix`, its CSS classes as ``class``, and
+		its tooltip as ``<title>``, the first child.
+
 		:param group:      The group.
 		:returns:          The element.
 		:raises TypeError: If the group holds an element, which isn't drawable.
 		"""
-		element = Element("g", self._Transform(group._offset, group._rotation))
-		for child in group._children:
-			element.extend(self._RenderElement(child))
+		attributes = {}
+		if group._identifier is not None:
+			if self._identifierPrefix is None:
+				attributes["id"] = group._identifier
+			else:
+				attributes["id"] = f"{self._identifierPrefix}{group._identifier}"
 
-		element.extend(self._RenderMarkers(group))
-		element.extend(self._RenderLabels(group))
+		if len(group._cssClasses) > 0:
+			attributes["class"] = " ".join(group._cssClasses)
+
+		attributes.update(self._Transform(group._offset, group._rotation))
+
+		element = Element("g", attributes)
+		if group._tooltip is not None:
+			SubElement(element, "title").text = group._tooltip
+
+		for child in group._children:
+			element.extend(tuple(self._RenderElement(child)))  # WORKAROUND: Python <3.12
+
+		element.extend(tuple(self._RenderMarkers(group)))  # WORKAROUND: Python <3.12
+		element.extend(tuple(self._RenderLabels(group)))  # WORKAROUND: Python <3.12
 		yield element
 
 	def _RenderMarker(self, port: Port) -> Iterator[Element]:
@@ -684,7 +879,7 @@ class SVGRenderer(Renderer[str, Element]):
 		position = port.Position
 		element =  Element("g", self._Transform(Offset2D(position._x, position._y), 0))
 		for shape in port._MarkerShapes():
-			element.extend(self._RenderElement(shape))
+			element.extend(tuple(self._RenderElement(shape)))  # WORKAROUND: Python <3.12
 
 		yield element
 
@@ -697,6 +892,6 @@ class SVGRenderer(Renderer[str, Element]):
 		"""
 		position = label.Position
 		element =  Element("g", self._Transform(Offset2D(position._x, position._y), 0))
-		element.extend(self._RenderText(label._text))
+		element.extend(tuple(self._RenderText(label._text)))  # WORKAROUND: Python <3.12
 
 		yield element

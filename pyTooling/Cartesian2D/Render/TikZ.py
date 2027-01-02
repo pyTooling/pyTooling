@@ -49,23 +49,25 @@ The output is a ``tikzpicture`` environment and needs no third-party package; a 
 from __future__                    import annotations
 
 from math                          import atan2, degrees
+from re                            import Pattern, compile as re_compile, escape as re_escape
 from typing                        import ClassVar, Iterator, Mapping, Optional as Nullable, Union
 
 from pyTooling.Decorators          import export, readonly
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
+from pyTooling.Warning             import WarningCollector
 from pyTooling                     import Cartesian2D
 from pyTooling.Cartesian2D         import Point2D, BaseVector2D, Offset2D, Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Port, Label
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
-                                          LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
-                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
-                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
-                                          AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
-                                          Polyline, Text
-from pyTooling.Cartesian2D.Render  import Renderer
+                                          StyleMixin, PatternFill, HatchFill, CrossHatchFill, DotFill, LineSegment2D, \
+                                          ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
+                                          CubicBezierSegment2D, Polygon, Triangle, RightTriangle, IsoscelesTriangle, \
+                                          EquilateralTriangle, Trapezium, Parallelogram, Rectangle, Square, Rhombus, \
+                                          Kite, Circle, Ellipse, RegularPolygon, CorneredPolygon, CircularSector, \
+                                          CircularSegment, Annulus, AnnularSector, EllipticalSector, \
+                                          EllipticalSegment, Path as DrawablePath, Polyline, Text
+from pyTooling.Cartesian2D.Render  import Renderer, UnsupportedCharacterWarning
 
 
 @export
@@ -89,8 +91,16 @@ class TikZRenderer(Renderer[str, str]):
 	:class:`CurrentColor <pyTooling.Cartesian2D.Drawing.CurrentColor>` is TikZ's current color, so the picture takes the
 	color of the surrounding text. A font's family is mapped to a LaTeX font command by :attr:`FontFamilies`.
 
+	A pattern (:class:`~pyTooling.Cartesian2D.Drawing.PatternFill`) is drawn as lines by the option ``path
+	picture``, which cuts them off at the area's border. It needs no TikZ library.
+
 	A text's lines are nodes anchored on their baselines. TikZ can't outline the glyphs of a text, so a text with a
 	stroke raises :exc:`ValueError`.
+
+	LaTeX accepts no control characters. An empty box is drawn at the place of such a character, and an
+	:class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` reports it. Any other character is written as is,
+	also an emoji; whether it's typeset depends on the LaTeX engine and the fonts of the document. :attr:`Characters` can
+	name LaTeX code for a character, which is written instead.
 	"""
 
 	FORMATS: ClassVar[type[TikZFormat]] = TikZFormat  #: The file formats this renderer writes, by file suffix.
@@ -121,10 +131,30 @@ class TikZRenderer(Renderer[str, str]):
 		"&":  r"\&",
 		"$":  r"\$",
 		"~":  r"\textasciitilde{}",
-		"^":  r"\textasciicircum{}"
-	})  #: Translation table escaping the special characters of LaTeX.
+		"^":  r"\textasciicircum{}",
+		"\u202F": r"\,",
+		"⁻":  r"\textsuperscript{\textminus}",
+		"⁰":  r"\textsuperscript{0}",
+		"¹":  r"\textsuperscript{1}",
+		"²":  r"\textsuperscript{2}",
+		"³":  r"\textsuperscript{3}",
+		"⁴":  r"\textsuperscript{4}",
+		"⁵":  r"\textsuperscript{5}",
+		"⁶":  r"\textsuperscript{6}",
+		"⁷":  r"\textsuperscript{7}",
+		"⁸":  r"\textsuperscript{8}",
+		"⁹":  r"\textsuperscript{9}"
+	})  #: Translation table for special characters of LaTeX, and for characters missing in its standard fonts.
+	_UNSUPPORTED:        ClassVar[str] = (
+		r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\uD800-\uDFFF]"
+	)  #: Pattern of a character replaced by a box: a control character, or a surrogate.
+	_BOX:                ClassVar[str] = (
+		r"{\fboxsep=0pt\framebox[0.55em]{\rule{0pt}{0.7em}}}"
+	)  #: LaTeX code of the empty box drawn for a character, which can't be typeset.
 
 	_fontFamilies: dict[str, str]  #: LaTeX font command per font family.
+	_characters:   dict[str, str]  #: LaTeX code per character.
+	_replaced:     Pattern[str]    #: Pattern of the characters written as LaTeX code or as an empty box.
 	_yFactor:      int             #: Factor turning a y-coordinate of the drawing into the picture's: ``-1`` or ``1``.
 
 	def __init__(
@@ -132,7 +162,8 @@ class TikZRenderer(Renderer[str, str]):
 		element:      Union[Canvas2D, Element2D],
 		*,
 		margin:       float = 0.0,
-		fontFamilies: Nullable[Mapping[str, str]] = None
+		fontFamilies: Nullable[Mapping[str, str]] = None,
+		characters:   Nullable[Mapping[str, str]] = None
 	) -> None:
 		"""
 		Initializes a TikZ renderer for a canvas, a group or a drawable element.
@@ -141,6 +172,8 @@ class TikZRenderer(Renderer[str, str]):
 		:param margin:       Optional, space added on each side of the drawn area. Default: ``0.0``.
 		:param fontFamilies: Optional, LaTeX font command per font family, like ``{"monospace": r"\\ttfamily"}``. Default:
 		                     ``None``, the generic families of :attr:`FONT_FAMILIES`.
+		:param characters:   Optional, LaTeX code per character, like ``{"→": r"$\\rightarrow$"}``. Default: ``None``, no
+		                     characters.
 		:raises ValueError:  If parameter 'element' is None.
 		:raises TypeError:   If parameter 'element' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` or
 		                     :class:`~pyTooling.Cartesian2D.Element2D`.
@@ -150,6 +183,10 @@ class TikZRenderer(Renderer[str, str]):
 		:raises TypeError:   If parameter 'fontFamilies' is not a mapping.
 		:raises TypeError:   If a key of parameter 'fontFamilies' is not of type :class:`str`.
 		:raises TypeError:   If a value of parameter 'fontFamilies' is not of type :class:`str`.
+		:raises TypeError:   If parameter 'characters' is not a mapping.
+		:raises TypeError:   If a key of parameter 'characters' is not of type :class:`str`.
+		:raises ValueError:  If a key of parameter 'characters' is empty.
+		:raises TypeError:   If a value of parameter 'characters' is not of type :class:`str`.
 		"""
 		super().__init__(element, margin=margin)
 
@@ -170,7 +207,31 @@ class TikZRenderer(Renderer[str, str]):
 					ex.add_note(f"Got type '{getFullyQualifiedName(command)}' for font family '{family}'.")
 					raise ex
 
+		if characters is None:
+			characters = {}
+		elif not isinstance(characters, Mapping):
+			ex = TypeError("Parameter 'characters' is not a mapping.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(characters)}'.")
+			raise ex
+		else:
+			for character, code in characters.items():
+				if not isinstance(character, str):
+					ex = TypeError("A key of parameter 'characters' is not of type 'str'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(character)}'.")
+					raise ex
+				elif character == "":
+					raise ValueError("A key of parameter 'characters' is empty.")
+				elif not isinstance(code, str):
+					ex = TypeError("A value of parameter 'characters' is not of type 'str'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(code)}' for character '{character}'.")
+					raise ex
+
+		patterns = [re_escape(character) for character in sorted(characters, key=len, reverse=True)]
+		patterns.append(self._UNSUPPORTED)
+
 		self._fontFamilies = dict(fontFamilies)
+		self._characters =   dict(characters)
+		self._replaced =     re_compile("|".join(patterns))
 		self._yFactor =      1 if self._direction is YAxisDirection.Up else -1
 
 	@readonly
@@ -182,13 +243,26 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		return self._fontFamilies
 
+	@readonly
+	def Characters(self) -> dict[str, str]:
+		"""
+		Read-only property to access the LaTeX code per character (:attr:`_characters`).
+
+		:returns: The LaTeX code per character.
+		"""
+		return self._characters
+
 	def Render(self) -> str:
 		"""
 		Render the drawing as a TikZ picture.
 
+		A character, which LaTeX can't typeset, is reported by an
+		:class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning`.
+
 		:returns:                The ``tikzpicture`` environment as text.
 		:raises EmptyGroupError: If the drawn area is the bounding box of a canvas or group without children.
 		:raises TypeError:       If the drawing holds an element, which isn't drawable.
+		:raises TypeError:       If the drawing holds an area with a pattern of an unknown class.
 		:raises ValueError:      If the drawing holds a text with a stroke.
 		:raises ValueError:      If the drawing holds a text with a font family, which :attr:`FontFamilies` doesn't map.
 		"""
@@ -303,6 +377,75 @@ class TikZRenderer(Renderer[str, str]):
 			options.extend(self._Paint("fill", fill._color))
 
 		return f"[{', '.join(options)}]" if len(options) > 0 else ""
+
+	def _AreaOptions(self, element: StyleMixin) -> str:
+		"""
+		Write the options of a path drawing the stroke and fill of an element, whose area can be filled by a pattern.
+
+		:param element:    The element.
+		:returns:          The options in brackets, or an empty string if there are none.
+		:raises TypeError: If the element is filled by a pattern of an unknown class.
+		"""
+		fill = element._fill
+		if not isinstance(fill, PatternFill):
+			return self._Options(element._stroke, fill)
+
+		options = self._Options(element._stroke, None if fill._background is None else Fill(fill._background))
+		picture = f"path picture={{{self._Pattern(element, fill)}}}"
+		return f"[{picture}]" if options == "" else f"{options[:-1]}, {picture}]"
+
+	def _Pattern(self, element: StyleMixin, fill: PatternFill) -> str:
+		"""
+		Write the path drawing a pattern in an element's area: the lines or dots in its bounding box.
+
+		TikZ draws it between the background and the outline, and cuts it off at the area's border. The pattern inherits the
+		options of the element's path, so it sets its own opacity and dash pattern.
+
+		A row of dots is a line with dashes of no length and round ends, as LaTeX is much slower for a circle per dot.
+
+		:param element:    The element.
+		:param fill:       The pattern.
+		:returns:          The path.
+		:raises TypeError: If the pattern is of an unknown class.
+		"""
+		angle, box, columns, rows = self._PatternGrid(element, fill)
+		number =   self._FormatNumber
+		distance = number(fill._distance)
+		y =        rows[0] if self._yFactor > 0 else -rows[-1]
+		bottom =   box._minY if self._yFactor > 0 else -box._maxY
+		top =      box._maxY if self._yFactor > 0 else -box._minY
+		column =   f"{{{number(columns[0])}+{distance}*\\x}}"
+		row =      f"{{{number(y)}+{distance}*\\y}}"
+		forX =     f"\\foreach \\x in {{0,...,{len(columns) - 1}}}"
+		forY =     f"\\foreach \\y in {{0,...,{len(rows) - 1}}}"
+		if isinstance(fill, DotFill):
+			end =        number(columns[-1] + fill._distance / 4)
+			options =    [
+				f"line width={number(2 * fill._radius)}pt", "line cap=round", f"dash pattern=on 0pt off {distance}pt"
+			]
+			operations = [f"{forY} {{({number(columns[0])},{row}) -- ({end},{row})}}"]
+		elif isinstance(fill, HatchFill):
+			options =    [f"line width={number(fill._lineWidth)}pt", "solid"]
+			operations = [f"{forY} {{({number(box._minX)},{row}) -- ({number(box._maxX)},{row})}}"]
+			if isinstance(fill, CrossHatchFill):
+				operations.append(f"{forX} {{({column},{number(bottom)}) -- ({column},{number(top)})}}")
+		else:
+			ex = TypeError(f"Pattern is not supported by '{self.__class__.__name__}'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+			raise ex
+
+		color = fill._color
+		if isinstance(color, CurrentColor):
+			paint = ["draw=.", "draw opacity=1"]
+		else:
+			paint = self._Paint("draw", color)
+			if len(paint) == 1:
+				paint.append("draw opacity=1")
+
+		if (turn := number(self._yFactor * angle)) != "0":
+			options.append(f"rotate={turn}")
+
+		return f"\\path[{', '.join((*paint, *options))}] {' '.join(operations)};"
 
 	def _SegmentOperation(self, segment: Segment2D) -> str:
 		"""
@@ -454,7 +597,7 @@ class TikZRenderer(Renderer[str, str]):
 		:returns:       The element's line.
 		"""
 		corners = " -- ".join(self._Point(point) for point in polygon._points)
-		yield f"\\path{self._Options(polygon._stroke, polygon._fill)} {corners} -- cycle;"
+		yield f"\\path{self._AreaOptions(polygon)} {corners} -- cycle;"
 
 	def _RenderCorneredPolygon(self, polygon: CorneredPolygon) -> Iterator[str]:
 		"""
@@ -470,7 +613,7 @@ class TikZRenderer(Renderer[str, str]):
 
 		operations.append("-- cycle")
 
-		yield f"\\path{self._Options(polygon._stroke, polygon._fill)} {' '.join(operations)};"
+		yield f"\\path{self._AreaOptions(polygon)} {' '.join(operations)};"
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[str]:
 		"""
@@ -480,7 +623,7 @@ class TikZRenderer(Renderer[str, str]):
 		:returns:      The element's line.
 		"""
 		yield (
-			f"\\path{self._Options(circle._stroke, circle._fill)} {self._Point(circle._center)} "
+			f"\\path{self._AreaOptions(circle)} {self._Point(circle._center)} "
 			f"circle[radius={self._FormatNumber(circle._radius)}];"
 		)
 
@@ -496,7 +639,7 @@ class TikZRenderer(Renderer[str, str]):
 		angle =     number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
 		rotation =  "" if angle == "0" else f", rotate={angle}"
 		yield (
-			f"\\path{self._Options(ellipse._stroke, ellipse._fill)} {self._Point(ellipse._center)} "
+			f"\\path{self._AreaOptions(ellipse)} {self._Point(ellipse._center)} "
 			f"ellipse[x radius={number(ellipse._firstRadius)}, y radius={number(ellipse._secondRadius)}{rotation}];"
 		)
 
@@ -509,7 +652,7 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		number = self._FormatNumber
 		yield (
-			f"\\path{self._Options(sector._stroke, sector._fill)} {self._Point(sector._center)} "
+			f"\\path{self._AreaOptions(sector)} {self._Point(sector._center)} "
 			f"-- {self._Point(sector._ArcPoint(sector._startAngle))} "
 			f"arc[start angle={number(self._yFactor * sector._startAngle)}, "
 			f"delta angle={number(self._yFactor * sector._sweepAngle)}, radius={number(sector._radius)}] -- cycle;"
@@ -524,7 +667,7 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		number = self._FormatNumber
 		yield (
-			f"\\path{self._Options(segment._stroke, segment._fill)} {self._Point(segment._ArcPoint(segment._startAngle))} "
+			f"\\path{self._AreaOptions(segment)} {self._Point(segment._ArcPoint(segment._startAngle))} "
 			f"arc[start angle={number(self._yFactor * segment._startAngle)}, "
 			f"delta angle={number(self._yFactor * segment._sweepAngle)}, radius={number(segment._radius)}] -- cycle;"
 		)
@@ -540,7 +683,7 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		number =  self._FormatNumber
 		center =  self._Point(annulus._center)
-		options = self._Options(annulus._stroke, annulus._fill)
+		options = self._AreaOptions(annulus)
 		yield (
 			f"\\path[even odd rule{'' if options == '' else ', ' + options[1:-1]}] "
 			f"{center} circle[radius={number(annulus._outerRadius)}] {center} circle[radius={number(annulus._innerRadius)}];"
@@ -557,7 +700,7 @@ class TikZRenderer(Renderer[str, str]):
 		endAngle = sector._startAngle + sector._sweepAngle
 		sweep =    number(self._yFactor * sector._sweepAngle)
 		yield (
-			f"\\path{self._Options(sector._stroke, sector._fill)} "
+			f"\\path{self._AreaOptions(sector)} "
 			f"{self._Point(sector._PointAt(sector._outerRadius, sector._startAngle))} "
 			f"arc[start angle={number(self._yFactor * sector._startAngle)}, delta angle={sweep}, "
 			f"radius={number(sector._outerRadius)}] -- {self._Point(sector._PointAt(sector._innerRadius, endAngle))} "
@@ -583,7 +726,7 @@ class TikZRenderer(Renderer[str, str]):
 			sector._sweepAngle
 		)
 		yield (
-			f"\\path{self._Options(sector._stroke, sector._fill)} {self._Point(sector._center)} -- "
+			f"\\path{self._AreaOptions(sector)} {self._Point(sector._center)} -- "
 			f"{self._Point(sector._ArcPoint(sector._startAngle))} {arc} -- cycle;"
 		)
 
@@ -605,7 +748,7 @@ class TikZRenderer(Renderer[str, str]):
 			segment._sweepAngle
 		)
 		yield (
-			f"\\path{self._Options(segment._stroke, segment._fill)} "
+			f"\\path{self._AreaOptions(segment)} "
 			f"{self._Point(segment._ArcPoint(segment._startAngle))} {arc} -- cycle;"
 		)
 
@@ -623,7 +766,7 @@ class TikZRenderer(Renderer[str, str]):
 		if path._closed:
 			operations.append("-- cycle")
 
-		yield f"\\path{self._Options(path._stroke, path._fill)} {' '.join(operations)};"
+		yield f"\\path{self._AreaOptions(path)} {' '.join(operations)};"
 
 	def _RenderText(self, text: Text) -> Iterator[str]:
 		"""
@@ -678,8 +821,40 @@ class TikZRenderer(Renderer[str, str]):
 		for line, (x, y) in zip(text.Lines, self._LineAnchors(text)):
 			yield (
 				f"\\node[{', '.join(options)}] at ({number(x)},{number(self._yFactor * y)}) "
-				f"{{{line.translate(self._SPECIAL_CHARACTERS)}}};"
+				f"{{{self._EncodeText(line)}}};"
 			)
+
+	def _EncodeText(self, line: str) -> str:
+		"""
+		Write a line of a text as LaTeX code.
+
+		The special characters of LaTeX are escaped. A character of :attr:`Characters` is written as its LaTeX code, and a
+		control character as an empty box, which is reported by an
+		:class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning`.
+
+		:param line: The line.
+		:returns:    The LaTeX code.
+		"""
+		code =     ""
+		position = 0
+		for match in self._replaced.finditer(line):
+			character = match[0]
+			code +=     line[position:match.start()].translate(self._SPECIAL_CHARACTERS)
+			position =  match.end()
+			if character in self._characters:
+				code += self._characters[character]
+				continue
+
+			code += self._BOX
+			WarningCollector.Raise(UnsupportedCharacterWarning(
+				f"Character {character!a} can't be typeset by LaTeX.", character=character, text=line
+			), notes=(
+				f"Got text {line!r}.",
+				"An empty box is drawn at its place.",
+				"Name LaTeX code for the character by parameter 'characters'."
+			))
+
+		return code + line[position:].translate(self._SPECIAL_CHARACTERS)
 
 	def _RenderGroup(self, group: Group2D) -> Iterator[str]:
 		"""

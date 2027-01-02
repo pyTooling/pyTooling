@@ -76,6 +76,138 @@ A :class:`~pyTooling.Cartesian2D.Drawing.Stroke` is the style of a line or an ou
      )
 
 
+.. _STRUCT/Cartesian2D/PatternFill:
+
+Patterns
+========
+
+A :class:`~pyTooling.Cartesian2D.Drawing.PatternFill` is a fill with lines or dots. A reader distinguishes areas with
+different patterns without colors, e.g. in a black and white print, or if the reader can't distinguish the colors.
+Every parameter and property taking a :class:`~pyTooling.Cartesian2D.Drawing.Fill` for an area accepts a pattern.
+
+.. pytooling:canvas::
+   :caption: Four bars without colors, and a legend with cells of 14 x 10 points.
+   :show-code:
+
+   pen =  Stroke(1, CurrentColor())
+   ink =  Fill(CurrentColor())
+   font = Font("sans-serif", 9)
+   bars = (
+     ("passed",  120, None),
+     ("failed",  45,  HatchFill(CurrentColor())),
+     ("skipped", 70,  DotFill(CurrentColor())),
+     ("running", 95,  CrossHatchFill(CurrentColor(), lineWidth=0.5))
+   )
+
+   for row, (name, width, fill) in enumerate(bars):
+     y = 60 - 18 * row
+     Rectangle(
+       Point2D(0, y), Point2D(width, y), Point2D(width, y + 11), Point2D(0, y + 11),
+       stroke=pen, fill=fill, parent=canvas
+     )
+     Rectangle(
+       Point2D(160, y), Point2D(174, y), Point2D(174, y + 10), Point2D(160, y + 10),
+       stroke=pen, fill=fill, parent=canvas
+     )
+     Text(Point2D(182, y + 2), name, font=font, fill=ink, parent=canvas)
+
+There are three kinds of patterns:
+
+* :class:`~pyTooling.Cartesian2D.Drawing.HatchFill` - parallel lines. An angle of 0 degrees gives horizontal lines, an
+  angle of 90 degrees vertical lines.
+* :class:`~pyTooling.Cartesian2D.Drawing.CrossHatchFill` - parallel lines crossed by perpendicular lines.
+* :class:`~pyTooling.Cartesian2D.Drawing.DotFill` - dots at the corners of squares.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 15 65
+
+   * - Parameter
+     - Default
+     - Meaning
+   * - ``color``
+     -
+     - Color of the lines or dots.
+   * - ``background``
+     - ``None``
+     - Color between the lines or dots. Without a background, what is behind the area is seen between them.
+   * - ``distance``
+     - ``4.0``
+     - Distance between the centers of two neighboring lines or dots.
+   * - ``lineWidth``
+     - ``1.0``
+     - Width of the lines, smaller than the distance. Not for dots.
+   * - ``radius``
+     - ``1.0``
+     - Radius of the dots, at most half of the distance. Only for dots.
+   * - ``angle``
+     - ``45.0``
+     - Angle of the lines, or of the rows of dots, in degrees, counterclockwise with the y-axis up.
+
+All parameters besides ``color`` are keyword-only. Both colors can be any
+:ref:`color <STRUCT/Cartesian2D/Color>`, also a translucent one or :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor`.
+
+.. pytooling:canvas::
+   :caption: The kinds of patterns with other angles, distances, widths and colors.
+
+   from DrawingStyles import INK, LINE, SMALL_FONT
+
+   blue =   RGBAColor(70, 130, 180)
+   orange = RGBAColor(230, 120, 30)
+   light =  RGBAColor(230, 120, 30, 0.2)
+   for index, (caption, fill) in enumerate((
+     ("HatchFill(blue)",         HatchFill(blue)),
+     ("angle=0",                 HatchFill(blue, angle=0)),
+     ("angle=90",                HatchFill(blue, angle=90)),
+     ("angle=-30, distance=8",   HatchFill(blue, angle=-30, distance=8)),
+     ("CrossHatchFill(orange)",  CrossHatchFill(orange)),
+     ("angle=0, distance=6",     CrossHatchFill(orange, angle=0, distance=6)),
+     ("lineWidth=0.5",           CrossHatchFill(orange, lineWidth=0.5)),
+     ("background=light",        CrossHatchFill(orange, background=light)),
+     ("DotFill(CurrentColor())", DotFill(CurrentColor())),
+     ("angle=0",                 DotFill(CurrentColor(), angle=0)),
+     ("radius=0.5, distance=3",  DotFill(CurrentColor(), radius=0.5, distance=3)),
+     ("background=light",        DotFill(CurrentColor(), background=light))
+   )):
+     x = 120 * (index % 4)
+     y = -55 * (index // 4)
+     Rectangle(
+       Point2D(x, y), Point2D(x + 100, y), Point2D(x + 100, y + 30), Point2D(x, y + 30),
+       stroke=LINE, fill=fill, parent=canvas
+     )
+     Text(
+       Point2D(x + 50, y - 11), caption,
+       alignment=TextAlignment.Center, font=SMALL_FONT, fill=INK, parent=canvas
+     )
+
+A pattern is fixed to the origin of the drawing, not to the area. So the lines of areas side by side continue, also if
+the areas are in different groups. An area, which is moved or rotated, moves its border over the pattern.
+
+.. pytooling:canvas::
+   :caption: Four areas with the same pattern: two side by side, and two overlapping ones in a rotated group.
+   :show-code:
+
+   pen =   Stroke(1, CurrentColor())
+   hatch = HatchFill(CurrentColor(), distance=6)
+
+   Rectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 30), Point2D(0, 30), stroke=pen, fill=hatch, parent=canvas)
+   Rectangle(Point2D(40, 0), Point2D(80, 0), Point2D(80, 50), Point2D(40, 50), stroke=pen, fill=hatch, parent=canvas)
+
+   group = Group2D(Offset2D(130, 25), rotation=30, parent=canvas)
+   Square(Point2D(-15, -15), Point2D(15, -15), Point2D(15, 15), Point2D(-15, 15), stroke=pen, fill=hatch, parent=group)
+   Circle(Point2D(20, 0), 15, stroke=pen, fill=hatch, parent=group)
+
+The angle is an angle in the coordinates of the drawing, like the rotation of a text: on a
+:ref:`canvas <STRUCT/Cartesian2D/Canvas2D>` with the y-axis pointing down, lines of 45 degrees fall to the right.
+
+A text has no pattern, because its glyphs would be unreadable: a pattern as fill of a
+:class:`~pyTooling.Cartesian2D.Drawing.Text` raises :exc:`TypeError`. So do the parameters for texts of styles, like
+``textFill`` of :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
+
+A :class:`~pyTooling.Cartesian2D.Drawing.Fill` and a pattern aren't equal, also if they have the same color.
+:ref:`RENDER/Cartesian2D` describes how each renderer draws a pattern.
+
+
 .. _STRUCT/Cartesian2D/Font:
 
 Font
@@ -89,6 +221,10 @@ Its style has three independent parts, as in CSS: the font is :attr:`~pyTooling.
 has :attr:`~pyTooling.Cartesian2D.Drawing.Font.SmallCaps` or not, and its letters have a posture, the
 :attr:`~pyTooling.Cartesian2D.Drawing.Font.FontStyle`: a :class:`~pyTooling.Cartesian2D.Drawing.FontStyle` of
 ``Upright`` (the default), ``Italic`` or ``Slanted``.
+
+If each character has the same width, the font is :attr:`~pyTooling.Cartesian2D.Drawing.Font.IsMonospaced`. It isn't
+derived from the family, so it's stated by parameter ``isMonospaced``. Then an SVG image fixes the width of each text,
+see :ref:`RENDER/Cartesian2D/SVG`.
 
 
 .. _STRUCT/Cartesian2D/Drawables:

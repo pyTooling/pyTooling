@@ -235,12 +235,12 @@ file and symbolic link is an object, which knows its parent. So a program can as
 again, e.g. which filenames share a file, or which symbolic links refer to a file.
 
 
-.. _FILESYS/stdlib:
+.. _FILESYS/Competitors/stdlib:
 
 Standard Library
 ================
 
-Source: :func:`os.scandir`, :func:`os.walk`, :meth:`pathlib.Path.walk`.
+Source: :func:`os.scandir`, :func:`os.walk`, :meth:`pathlib.Path.walk`. Python 3.15, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -255,18 +255,18 @@ Source: :func:`os.scandir`, :func:`os.walk`, :meth:`pathlib.Path.walk`.
 
 .. rubric:: Advantages
 
-* No dependency.
+* It has no dependency.
 * A loop which only sums up the sizes is faster, as it creates no objects: about twice as fast for 11 800 files.
 * The loop can leave out directories and stop early. A scan of this package always reads the whole directory.
-* Any other information of a file is available, e.g. its times, owner and permissions. This package reads the size only.
+* All other information of a file is available, e.g. its times, owner and permissions. This package reads the size only.
 
 
-.. _FILESYS/scandir-rs:
+.. _FILESYS/Competitors/scandir-rs:
 
 scandir-rs
 ==========
 
-Source: :gh:`scandir-rs <brmmm3/scandir-rs>`, on PyPI as :pypi:`scandir-rs` 2.10.1, released 2026-09-05.
+Source: :gh:`scandir-rs <brmmm3/scandir-rs>`, on PyPI as :pypi:`scandir-rs`. Version 2.10.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -274,7 +274,8 @@ Source: :gh:`scandir-rs <brmmm3/scandir-rs>`, on PyPI as :pypi:`scandir-rs` 2.10
   size per subdirectory, and an entry doesn't know its directory.
 * Hard links are counted (only with ``ReturnType.Ext``), but the filenames sharing a file aren't connected. The size
   has a hard-linked file once per filename.
-* Symbolic links are counted, but not resolved.
+* Symbolic links are counted, or followed on request (``follow_links=True``). A link isn't connected to its target, so
+  broken links aren't found.
 * It's a compiled extension written in Rust, so it needs a wheel for the platform or a Rust compiler.
 
 .. rubric:: Standoff
@@ -294,12 +295,13 @@ Source: :gh:`scandir-rs <brmmm3/scandir-rs>`, on PyPI as :pypi:`scandir-rs` 2.10
 * ``Scandir`` returns the times, the mode and further data of a file.
 
 
-.. _FILESYS/folderstats:
+.. _FILESYS/Competitors/folderstats:
 
 folderstats
 ===========
 
-Source: :gh:`folderstats <njanakiev/folderstats>`, on PyPI as :pypi:`folderstats` 0.4.1, released 2022-01-29.
+Source: :gh:`folderstats <njanakiev/folderstats>`, on PyPI as :pypi:`folderstats`.
+Version 0.4.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -322,12 +324,12 @@ Source: :gh:`folderstats <njanakiev/folderstats>`, on PyPI as :pypi:`folderstats
 * It has a command line interface, which writes a CSV or JSON file.
 
 
-.. _FILESYS/dutree:
+.. _FILESYS/Competitors/dutree:
 
 dutree
 ======
 
-Source: :gh:`dutree <ossobv/dutree>`, on PyPI as :pypi:`dutree` 1.8, released 2024-04-16.
+Source: :gh:`dutree <ossobv/dutree>`, on PyPI as :pypi:`dutree`. Version 1.8, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -351,13 +353,13 @@ Source: :gh:`dutree <ossobv/dutree>`, on PyPI as :pypi:`dutree` 1.8, released 20
 * It has a command line interface.
 
 
-.. _FILESYS/Directory-Tree:
+.. _FILESYS/Competitors/Directory-Tree:
 
 Directory Tree
 ==============
 
-Source: :gh:`Directory Tree <rahulbordoloi/Directory-Tree>`, on PyPI as :pypi:`directory-tree` 1.0.0, released
-2024-08-18.
+Source: :gh:`Directory Tree <rahulbordoloi/Directory-Tree>`, on PyPI as :pypi:`directory-tree`.
+Version 1.0.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 

@@ -3,9 +3,9 @@
 Graph
 #####
 
-The :mod:`pyTooling.Graph` package provides a directed graph data structure. Compared to
-:ref:`NetworkX <STRUCT/Graph/NetworkX>` and :ref:`igraph <STRUCT/Graph/igraph>`, this implementation provides an
-object-oriented API.
+The :mod:`pyTooling.Graph` package provides a directed graph data structure with an object-oriented API. Section
+:ref:`STRUCT/Graph/Competitors` compares it to :ref:`NetworkX <STRUCT/Graph/Competitors/NetworkX>` and
+:ref:`igraph <STRUCT/Graph/Competitors/igraph>`.
 
 .. #contents:: Table of Contents
    :local:
@@ -465,30 +465,43 @@ What an element becomes is decided by ``_ConvertVertex()``, ``_ConvertEdge()``, 
 Competing Solutions
 *******************
 
-Compared to :gh:`NetworkX <networkx/networkx>` and :gh:`igraph <igraph/python-igraph>`, this implementation provides an
-object-oriented API.
+This implementation provides an object-oriented API: a vertex and an edge are objects of their own, which the program
+keeps, and algorithms are methods of the graph or of a vertex. The packages below come from network analysis: they offer
+far more algorithms, and address a vertex by a key or a number.
 
-.. _STRUCT/Graph/NetworkX:
+
+.. _STRUCT/Graph/Competitors/NetworkX:
 
 NetworkX
 ========
+
+Source: :gh:`NetworkX <networkx/networkx>`, on PyPI as :pypi:`networkx`. Version 3.7, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * Many operations are executed on the graph, but not on vertex/node objects or edge objects.
 * Algorithms are provided as functions instead of methods.
-* Vertices are created implicitly.
-* ...
+* Vertices are created implicitly. So a misspelled name in ``add_edge()`` creates a further vertex.
+* A graph has no nested subgraphs, which are connected by links.
 
 .. rubric:: Standoff
 
-* Arbitrary data can be attached to edges.
-* ...
+* Arbitrary data can be attached to the graph, to vertices and to edges.
+* Any hashable object can identify a vertex.
+* A graph is written as GraphML or, by a further package, in Graphviz' DOT language.
+* It's written in Python, and needs no other package for its basic functions.
 
 .. rubric:: Advantages
 
-* A huge variety of algorithms is provided.
-* ...
+* A huge variety of algorithms is provided, e.g. flows, centralities, communities and isomorphisms.
+* It supports undirected graphs, too.
+* It reads graphs from files, e.g. GraphML, GEXF, GML or JSON, and has generators for well-known graphs.
+* A graph can be created from and converted to arrays and tables of NumPy, SciPy and pandas.
+* An algorithm can be executed by another package (backend), e.g. on a graphics card, without changing the program.
+
+.. rubric:: Example
+
+The shortest path from ``A`` to ``D`` in NetworkX:
 
 .. code-block:: python
 
@@ -500,26 +513,58 @@ NetworkX
    G.add_edge("C", "D", weight=4)
    nx.shortest_path(G, "A", "D", weight="weight")
 
+The same with pyTooling, as a directed graph:
 
-.. _STRUCT/Graph/igraph:
+.. code-block:: python
+
+   from pyTooling.Graph import Graph, Vertex
+
+   graph = Graph(name="Example")
+   a = Vertex(vertexID="A", graph=graph)
+   b = a.EdgeToNewVertex(vertexID="B", edgeWeight=4).Destination
+   c = a.EdgeToNewVertex(vertexID="C", edgeWeight=3).Destination
+   d = b.EdgeToNewVertex(vertexID="D", edgeWeight=2).Destination
+   c.EdgeToVertex(d, edgeWeight=4)
+
+   for vertex, distance in a.ShortestPathToByWeight(d):
+     print(vertex.ID, distance)
+
+
+.. _STRUCT/Graph/Competitors/igraph:
 
 igraph
 ======
 
-.. todo:: GRAPH::igraph write example and demonstrate missing OOP API.
+Source: :gh:`igraph <igraph/python-igraph>`, on PyPI as :pypi:`igraph`. Version 1.0.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* ...
+* A vertex and an edge are numbers. The objects ``Vertex`` and ``Edge`` refer to such a number. If a vertex is deleted,
+  the following vertices get new numbers, so an object kept by the program refers to another vertex.
+* It's a compiled extension written in C, so it needs a wheel for the platform or a C compiler.
+* The license is GPL, while this package has the Apache License 2.0.
 
 .. rubric:: Standoff
 
-* ...
+* Arbitrary data can be attached to the graph, to vertices and to edges.
+* A vertex offers operations as methods, e.g. ``successors()``, ``predecessors()`` and ``get_shortest_paths()``.
+* A graph is written as GraphML or in Graphviz' DOT language.
 
 .. rubric:: Advantages
 
-* ...
+* A huge variety of algorithms is provided, e.g. flows, centralities, communities and isomorphisms. They are written in
+  C.
+* Vertices and edges are selected by their attributes, e.g. ``graph.vs.select(age_gt=30)``.
+* It supports undirected graphs, too.
+* It reads graphs from files, e.g. GraphML, GML or Pajek.
+* It has many layouts, and plots a graph with Cairo, matplotlib or plotly.
+
+.. rubric:: Example
 
 .. code-block:: python
 
-   # add code here
+   from igraph import Graph
+   graph = Graph(directed=True)
+   graph.add_vertices(["A", "B", "C", "D"])
+   graph.add_edges([("A", "B"), ("B", "D"), ("A", "C"), ("C", "D")], attributes={"weight": [4, 2, 3, 4]})
+   graph.vs.find(name="A").get_shortest_paths(to="D", weights="weight")   # the numbers of the vertices on the path

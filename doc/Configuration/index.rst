@@ -455,22 +455,24 @@ Competing Solutions
 expressions with ``${...}`` references between values. The packages below manage the settings of an application -
 layering, merging, overriding, validating and writing them - which this package doesn't.
 
-.. _CONFIG/OmegaConf:
+
+.. _CONFIG/Competitors/OmegaConf:
 
 OmegaConf
 =========
 
-Source: :gh:`omegaconf <omry/omegaconf>`, on PyPI as `omegaconf <https://pypi.org/project/omegaconf/>`__.
+Source: :gh:`omegaconf <hydra-ecosystem/omegaconf>`, on PyPI as :pypi:`omegaconf`.
+Version 2.4.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * Files are read and written as YAML only.
-* Depends on ``PyYAML`` and on the ANTLR runtime, pinned to version 4.9.
 
 .. rubric:: Standoff
 
 * Both resolve ``${...}`` references to other values. OmegaConf resolves ``${a.b}`` from the root and ``${..b}``
   from the parent; pyTooling resolves every reference from the node holding the value, ``${..:b}`` from its parent.
+* Both need one package for reading YAML: PyYAML for OmegaConf, :pypi:`ruamel.yaml` for pyTooling.
 
 .. rubric:: Advantages
 
@@ -478,70 +480,109 @@ Source: :gh:`omegaconf <omry/omegaconf>`, on PyPI as `omegaconf <https://pypi.or
 * A configuration can be typed by a :mod:`dataclass <dataclasses>` ("structured config"), and created from
   ``key=value`` arguments of a command line.
 * A scalar keeps its type; pyTooling returns a number as :class:`str`.
+* A reference can call a function, e.g. ``${oc.env:HOME}`` for an environment variable, and a program can add own
+  functions.
 
-.. _CONFIG/Hydra:
+
+.. _CONFIG/Competitors/Hydra:
 
 Hydra
 =====
 
-Source: :gh:`hydra <facebookresearch/hydra>`, on PyPI as `hydra-core <https://pypi.org/project/hydra-core/>`__.
+Source: :gh:`hydra <hydra-ecosystem/hydra>`, on PyPI as :pypi:`hydra-core`. Version 1.3.8, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* A framework around an application's ``main`` function, built on OmegaConf, rather than a reader for a document.
+* It's a framework around an application's ``main`` function, built on OmegaConf, rather than a reader for a document.
+* Files are read as YAML only.
+* It depends on OmegaConf and on the ANTLR runtime, pinned to version 4.9.
+
+.. rubric:: Standoff
+
+* Values refer to each other by ``${...}``, as OmegaConf resolves these references.
 
 .. rubric:: Advantages
 
-* Composes a configuration from groups of files, overrides any value from the command line, and runs an application
+* It composes a configuration from groups of files, overrides any value from the command line, and runs an application
   once per combination of values.
+* It creates the objects described by a configuration: ``instantiate`` calls the class named by ``_target_``.
+* It saves the used configuration and the overrides of each run in an output directory.
 
-.. _CONFIG/Dynaconf:
+
+.. _CONFIG/Competitors/Dynaconf:
 
 Dynaconf
 ========
 
-Source: :gh:`dynaconf <dynaconf/dynaconf>`, on PyPI as `dynaconf <https://pypi.org/project/dynaconf/>`__.
+Source: :gh:`dynaconf <dynaconf/dynaconf>`, on PyPI as :pypi:`dynaconf`. Version 3.3.5, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * It manages the settings of an application - files and sources merged into one settings object - rather than
   reading a given document as a tree.
+* It can't be installed for Python 3.15, as its metadata excludes this version.
+
+.. rubric:: Standoff
+
+* A value can refer to another value: ``@format {this.key}`` or ``@jinja {{this.key}}`` in Dynaconf, ``${key}`` here.
+* A nested value is read by a path: ``settings["database.name"]`` in Dynaconf, ``QueryPath("database:name")`` here.
 
 .. rubric:: Advantages
 
-* Reads TOML, YAML, JSON, INI and Python files, and lets environment variables override every value.
-* Switches between environments, e.g. ``development`` and ``production``, validates settings, and loads them from
+* It reads TOML, YAML, JSON, INI and Python files, and lets environment variables override every value.
+* It switches between environments, e.g. ``development`` and ``production``, validates settings, and loads them from
   Vault or Redis.
-* Has no third-party dependency.
+* A scalar keeps its type.
+* It has no third-party dependency.
 
-.. _CONFIG/Box:
+
+.. _CONFIG/Competitors/Box:
 
 python-box
 ==========
 
-Source: :gh:`Box <cdgriffith/Box>`, on PyPI as `python-box <https://pypi.org/project/python-box/>`__.
+Source: :gh:`Box <cdgriffith/Box>`, on PyPI as :pypi:`python-box`. Version 8.3.0, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* A value can't refer to another value: there are no ``${...}`` references.
+* By default, a box can be changed. It's read-only, if it's created with ``frozen_box=True``.
 
 .. rubric:: Standoff
 
 * A dictionary with attribute access - ``box.a.b`` - rather than a configuration reader. With ``box_dots``, a dotted
   key ``box["a.b"]`` is a path.
+* Reading YAML needs an optional package, here :pypi:`ruamel.yaml`, in Box this one or :pypi:`PyYAML`.
 
 .. rubric:: Advantages
 
-* Converts from and to JSON, YAML and TOML, and can be frozen to stay unchanged.
+* It converts from and to JSON, YAML, TOML and msgpack.
+* A box is a :class:`dict`, so any function expecting a dictionary accepts it.
+* Two boxes can be merged, also their nested dictionaries.
+* A scalar keeps its type.
 
-.. _CONFIG/Confuse:
+
+.. _CONFIG/Competitors/Confuse:
 
 Confuse
 =======
 
-Source: :gh:`confuse <beetbox/confuse>`, on PyPI as `confuse <https://pypi.org/project/confuse/>`__.
+Source: :gh:`confuse <beetbox/confuse>`, on PyPI as :pypi:`confuse`. Version 2.3.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* Reads YAML only.
+* It reads YAML only.
+* A value can't refer to another value. Only environment variables in a text are replaced, if it's read by
+  ``as_str_expanded()``.
+
+.. rubric:: Standoff
+
+* Nested values are read by chained keys, e.g. ``config["server"]["port"]``, and a part of the configuration is an
+  object of its own.
 
 .. rubric:: Advantages
 
-* Layers a default file, the user's file from the platform's configuration directory, environment variables and
+* It layers a default file, the user's file from the platform's configuration directory, environment variables and
   command-line arguments, and checks a value's type when it is read.
+* A value can be converted when it's read, e.g. to a :class:`~pathlib.Path` or to a member of an enumeration.
+* It writes the merged configuration as YAML (``dump()``), on request without the values marked as sensitive.

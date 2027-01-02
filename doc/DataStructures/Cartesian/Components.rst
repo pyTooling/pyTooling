@@ -13,12 +13,15 @@ A component is a composed and parameterized drawing, built from the shapes and t
   :class:`~pyTooling.Cartesian2D.Groups.Group2D` at an optional offset, so one component can be drawn any number of
   times. The group's coordinates are relative to the upper left corner of the component, with the y-axis pointing down,
   so the canvas needs ``YAxisDirection.Down``. The group's :attr:`~pyTooling.Cartesian2D.Element2D.Value` is the
-  component.
+  component. The optional parameters ``identifier``, ``cssClasses`` and ``tooltip`` are those of the group
+  (:ref:`STRUCT/Cartesian2D/Group2D/SVG`).
 
 These components are implemented:
 
 * :ref:`STRUCT/Cartesian2D/Components/Structure` - :class:`~pyTooling.Cartesian2D.Components.Structure.StructureBox`:
   a box for structured data, like a structure in memory, a class, or a type of a schema.
+* :ref:`STRUCT/Cartesian2D/Components/Diagram` - :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox`: axes,
+  grid lines, titles and a legend around a plot area, like for a Gantt chart.
 
 
 .. _STRUCT/Cartesian2D/Components/Structure:
@@ -323,3 +326,460 @@ boxes has no outline.
      canvas.AddChild(placement.Vertex.Value.Draw(
        Offset2D(area.MinX - corner.MinX + margin, area.MinY - corner.MinY + margin)
      ))
+
+
+.. _STRUCT/Cartesian2D/Components/Diagram:
+
+Diagram
+*******
+
+A :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox` draws everything around the data of a chart: axes, grid
+lines, stripes, titles, and a legend. It doesn't know what a bar or a line is: the caller adds its shapes to the group
+:attr:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox.PlotArea`, and places them by the method ``Position`` of the
+axes.
+
+A diagram has up to four axes, one per side. It needs a horizontal and a vertical one. The class of an axis says what
+its values are: :ref:`times <STRUCT/Cartesian2D/Components/TimeAxis>`, :ref:`numbers
+<STRUCT/Cartesian2D/Components/NumberAxis>`, or :ref:`categories <STRUCT/Cartesian2D/Components/CategoryAxis>`. Its
+``side`` says, if it's horizontal or vertical. An axis is given to the initializer of the diagram, or is created with
+the diagram as parameter ``parent``.
+
+.. pytooling:canvas::
+   :caption: The areas of a diagram. An axis, the title and the legend are optional, but each direction needs an axis.
+
+   from DrawingStyles import AREA, INK, LINE, SMALL_FONT
+
+   NAME =  Font("monospace", 10)
+   OUTER = Fill(RGBAColor(128, 128, 128, 0.15))
+   PLOT =  Fill(RGBAColor(230, 150, 30, 0.25))
+
+   canvas = Canvas2D(YAxisDirection.Down)
+
+   def area(left, top, width, height, fill, name, description=None):
+     Rectangle(
+       Point2D(left, top), Point2D(left + width, top), Point2D(left + width, top + height), Point2D(left, top + height),
+       stroke=LINE, fill=fill, parent=canvas
+     )
+     middle = top + height / 2
+     lines =  ((name, NAME), ) if description is None else ((name, NAME), (description, SMALL_FONT))
+     for index, (text, font) in enumerate(lines):
+       Text(
+         Point2D(left + width / 2, middle + (index - (len(lines) - 1) / 2) * 14), text, font=font, fill=INK,
+         alignment=TextAlignment.Center, anchor=VerticalAnchor.Middle, parent=canvas
+       )
+
+   area(0,   0,   560, 24,  OUTER, "Title")
+   area(0,   30,  100, 40,  OUTER, "corner", "title of LeftAxis")
+   area(100, 30,  360, 40,  AREA,  "TopAxis", "title and unit, labels, ticks")
+   area(460, 30,  100, 40,  OUTER, "corner", "title of RightAxis")
+   area(0,   70,  100, 130, AREA,  "LeftAxis", "names")
+   area(100, 70,  360, 130, PLOT,  "PlotArea", "stripes, grid lines, and the shapes of the caller")
+   area(460, 70,  100, 130, AREA,  "RightAxis", "names")
+   area(0,   200, 100, 40,  OUTER, "corner", "title of LeftAxis")
+   area(100, 200, 360, 40,  AREA,  "BottomAxis", "ticks, labels, title and unit")
+   area(460, 200, 100, 40,  OUTER, "corner", "title of RightAxis")
+   area(0,   246, 560, 24,  OUTER, "Legend")
+
+   arrow = ArrowMarker(7, 5)
+   LineSegment2D(Point2D(100, 70), Point2D(150, 70), stroke=Stroke(2, CurrentColor()), endMarker=arrow, parent=canvas)
+   LineSegment2D(Point2D(100, 70), Point2D(100, 120), stroke=Stroke(2, CurrentColor()), endMarker=arrow, parent=canvas)
+   for x, y, text in ((106, 80, "0, 0"), (156, 80, "x"), (106, 122, "y")):
+     Text(Point2D(x, y), text, font=SMALL_FONT, fill=INK, anchor=VerticalAnchor.Middle, parent=canvas)
+
+The coordinates of the :attr:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox.PlotArea` begin at its upper left
+corner. The y-axis points down. The sizes of the other areas are computed from their texts.
+
+The title of a vertical category axis is in the corner, like the head of a column. Each other axis draws its title
+behind its labels. On a vertical axis, it's read from bottom to top.
+
+.. pytooling:canvas::
+   :caption: A schedule of four tasks. The legend is a structure box.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram   import Category, CategoryAxis, DiagramBox, TimeAxis
+   from pyTooling.Cartesian2D.Components.Structure import Compartment, ElementCell, Row, StructureBox, TextCell
+   from pyTooling.Cartesian2D.Components.Style     import StructureStyle
+
+   blue =  Fill(RGBAColor(0, 114, 178))
+   green = Fill(RGBAColor(0, 158, 115))
+
+   def bar(left, right, middle, fill, parent=None):
+     return Rectangle(
+       Point2D(left, middle - 5), Point2D(right, middle - 5), Point2D(right, middle + 5), Point2D(left, middle + 5),
+       fill=fill, parent=parent
+     )
+
+   style =  StructureStyle(Font("sans-serif", 8, characterWidth=0.55), outline=None, headerFill=None, separator=None)
+   legend = StructureBox("Legend", compartments=(Compartment(rows=(
+     Row((ElementCell(bar(0, 14, 0, blue)),  TextCell("build"))),
+     Row((ElementCell(bar(0, 14, 0, green)), TextCell("test")))
+   )), ), style=style)
+
+   timeAxis = TimeAxis(0, 600, 360, title="time since the begin")
+   taskAxis = CategoryAxis(18, title="task")
+   box =      DiagramBox((timeAxis, taskAxis), title="Pipeline", legend=legend)
+
+   for name, depth, begin, end, fill in (
+     ("Build",   0, 0,   290, blue),
+     ("Compile", 1, 0,   210, blue),
+     ("Link",    1, 210, 290, blue),
+     ("Test",    0, 300, 570, green)
+   ):
+     Category(name, depth=depth, categoryID=name, parent=taskAxis)
+     bar(timeAxis.Position(begin), timeAxis.Position(end), taskAxis.Position(name), fill, box.PlotArea)
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+Grid lines are at the primary ticks of the time axis, and a stripe is in every second category. They are drawn behind
+the shapes of the plot area.
+
+The fonts, colors, lines and distances are a :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`. By default,
+texts and the lines of the axis are drawn in the :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor`, and grid lines
+and stripes are translucent, so a diagram fits a light and a dark page. With ``gridLine=None`` or ``stripeFill=None``,
+they aren't drawn.
+
+
+.. _STRUCT/Cartesian2D/Components/DiagramSides:
+
+Axes on Opposite Sides
+======================
+
+An axis can be drawn on both sides, e.g. ``side=AxisSide.Top | AxisSide.Bottom``, so a large diagram can be read from
+both sides. Or opposite sides have two different axes. They must have the same length, else
+:exc:`~pyTooling.Cartesian2D.Components.Diagram.AxisLengthError` is raised.
+
+Each axis draws its grid lines or stripes. If opposite axes have different ones, parameter ``hasGrid=False`` leaves out
+the ones of an axis. In the example, the ticks at the top have grid lines, and the ticks below have none.
+
+.. pytooling:canvas::
+   :caption: Four axes: names on the left, durations on the right, the runtime at the top, and in minutes below.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, Category, CategoryAxis, DiagramBox, TimeAxis, TimeUnit
+
+   box =       DiagramBox(title="Unit tests")
+   timeAxis =  TimeAxis(0, 750, 360, title="runtime", parent=box)
+   TimeAxis(0, 750, 360, title="runtime", unit=TimeUnit.Minutes, side=AxisSide.Bottom, hasGrid=False, parent=box)
+   names =     CategoryAxis(18, title="platform", parent=box)
+   durations = CategoryAxis(18, title="duration", side=AxisSide.Right, hasGrid=False, parent=box)
+   for name, seconds in (("Linux", 282), ("Windows", 726), ("macOS", 431)):
+     Category(name, categoryID=name, parent=names)
+     Category(f"{seconds // 60}:{seconds % 60:02d}", parent=durations)
+     middle = names.Position(name)
+     LineSegment2D(
+       Point2D(0, middle), Point2D(timeAxis.Position(seconds), middle), stroke=Stroke(9, RGBAColor(0, 114, 178)),
+       parent=box.PlotArea
+     )
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+
+.. _STRUCT/Cartesian2D/Components/DiagramCrossing:
+
+Negative Values
+===============
+
+If an axis has negative and positive values, the axes cross each other at zero: the line of an axis with its ticks is
+drawn at the zero of the crossed axis. The labels stay beside the plot area, so they don't cover the data. The lines are
+in front of the data, in a group with the CSS class ``pytooling-diagram-zero``.
+
+Each axis has a parameter ``crossing``, an :class:`~pyTooling.Cartesian2D.Components.Diagram.AxisCrossing`:
+
+* ``AxisCrossing.Zero`` is the default. If zero isn't between the ends of the crossed axis, the line is at the side of
+  the plot area.
+* ``AxisCrossing.Side`` draws the line always at the side.
+
+A vertical category axis has no line at the side of the plot area, because its names are on stripes. It has one at zero.
+
+.. pytooling:canvas::
+   :caption: The line of the category axis is at the zero of the number axis, and its names are below the plot area.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, Category, CategoryAxis, DiagramBox, NumberAxis
+
+   values =   {"Linux": 8, "Windows": -5, "macOS": 12}
+   platform = CategoryAxis(60, side=AxisSide.Bottom)
+   change =   NumberAxis.FromValues(values.values(), 120, title="change", unit="%")
+   box =      DiagramBox((platform, change), title="Runtime compared to the last release")
+   zero =     change.Position(0)
+   for name, value in values.items():
+     Category(name, categoryID=name, parent=platform)
+     x = platform.Position(name)
+     LineSegment2D(
+       Point2D(x, zero), Point2D(x, change.Position(value)), stroke=Stroke(30, RGBAColor(0, 114, 178)),
+       parent=box.PlotArea
+     )
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+.. pytooling:canvas::
+   :caption: Both axes have negative values.
+
+   from math import sin
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, DiagramBox, NumberAxis
+
+   angle =  NumberAxis(-4, 4, 360, title="x", side=AxisSide.Bottom)
+   sine =   NumberAxis(-1.5, 1.5, 120, title="sin(x)")
+   box =    DiagramBox((angle, sine))
+   points = (Point2D(angle.Position(x / 10), sine.Position(sin(x / 10))) for x in range(-40, 41))
+   Polyline(points, stroke=Stroke(2, RGBAColor(0, 114, 178)), parent=box.PlotArea)
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+
+.. _STRUCT/Cartesian2D/Components/DiagramParts:
+
+Parts of the Drawing
+====================
+
+Each part of the drawing is a group with CSS classes, so a script or a stylesheet finds it in an SVG image
+(:ref:`STRUCT/Cartesian2D/Group2D/SVG`):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Part
+     - CSS classes
+   * - whole diagram
+     - ``pytooling-diagram``
+   * - plot area
+     - ``pytooling-diagram-plot``
+   * - lines of the axes at zero, in the plot area
+     - ``pytooling-diagram-zero``
+   * - vertical axis
+     - ``pytooling-diagram-labels``, and ``pytooling-sticky-left`` or ``pytooling-sticky-right``
+   * - horizontal axis
+     - ``pytooling-diagram-axis``, and ``pytooling-sticky-top`` or ``pytooling-sticky-bottom``
+   * - corner between two axes
+     - ``pytooling-diagram-corner``, ``pytooling-sticky-corner``
+   * - legend
+     - ``pytooling-diagram-legend``
+
+The ``pytooling-sticky-*`` classes mark the parts, which can stay in view, while a large diagram is moved in its box.
+The first child of such a group is its background, a group with the class ``pytooling-sticky-background``. It's
+transparent; a stylesheet can fill it, if the group is moved above the plot area.
+
+A :class:`~pyTooling.Cartesian2D.Components.Diagram.Category` can have an ``identifier``, which is written as ``id`` of
+the group around its name. If the axis is on both sides, the one on the right gets the suffix ``-right``, and the one
+below the plot area gets ``-bottom``.
+
+
+.. _STRUCT/Cartesian2D/Components/TimeAxis:
+
+Time Axis
+=========
+
+A :class:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis` has a range of times in seconds and a length.
+:meth:`~pyTooling.Cartesian2D.Components.Diagram.RangeAxis.Position` converts a time into a coordinate. The axis is
+drawn above the plot area, below it, or on both sides: ``side=AxisSide.Top | AxisSide.Bottom``.
+
+With ``side=AxisSide.Left``, ``AxisSide.Right`` or both, the axis is vertical. It begins at its lower end, so a longer
+time is higher.
+
+:meth:`~pyTooling.Cartesian2D.Components.Diagram.RangeAxis.ComputeTicks` chooses the ticks:
+
+* A **primary** tick has a label and a grid line. The smallest round distance is taken, at which the labels don't
+  overlap. On a horizontal axis, it's at least 30 points. The width of a label is an estimate, as for each
+  :ref:`text <STRUCT/Cartesian2D/Text>`.
+* A **secondary** tick between two primary ones is shorter, and has no label and no grid line. There are secondary ticks
+  only, if the style gives them a length, like ``DiagramStyle(secondaryTickLength=2)``. They are left out, if they are
+  closer than 4 points.
+
+The lengths of both kinds belong to the :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 35 35
+
+   * - Unit
+     - Distances of primary ticks
+     - Distances of secondary ticks
+   * - parts of a second
+     - 0.5, 0.2, 0.1 seconds, and so on
+     - 0.1, 0.05, 0.02 seconds, and so on
+   * - seconds
+     - 1, 2, 5, 10, 15, 30 seconds
+     - 0.2, 0.5, 1, 2, 5, 10 seconds
+   * - minutes
+     - 1, 2, 5, 10, 15, 30 minutes
+     - 10, 30 seconds, 1, 2, 5, 10 minutes
+   * - hours
+     - 1, 2, 4, 6, 12 hours
+     - 10, 30 minutes, 1, 1, 2 hours
+   * - days
+     - 1, 2, 5, 10, 20, 50 days, and so on
+     - 6, 12 hours, 1, 2, 5, 10 days, and so on
+
+A label is written as ``m:ss``, with decimals for parts of a second. If the axis reaches one hour, each label is written
+as ``h:mm:ss``. The unit is drawn behind the title, like *runtime in m:ss*.
+
+With a :class:`~pyTooling.Cartesian2D.Components.Diagram.TimeUnit`, the labels are plain numbers in this unit. The
+distances are round in it: 1, 2, 5, 10, 20 and so on, with secondary ticks every 0.2, 0.5, 1, 2, 5 and so on. The title
+is drawn as *runtime in min*. The values of the ticks are still in seconds.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D.Components.Diagram import TimeAxis, TimeUnit
+   from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
+
+   style = DiagramStyle(secondaryTickLength=2)
+
+   axis = TimeAxis(0, 420, 150, title="runtime")
+   print(axis.Position(105))                                            # 37.5
+   print(axis.Unit)                                                     # m:ss
+   print([t.Label for t in axis.ComputeTicks(style) if t.IsPrimary])    # ['0:00', '2:00', '4:00', '6:00']
+
+   axis = TimeAxis(0, 420, 150, title="runtime", unit=TimeUnit.Seconds)
+   print(axis.Unit)                                                     # s
+   print([t.Label for t in axis.ComputeTicks(style) if t.IsPrimary])    # ['0', '100', '200', '300', '400']
+   print([t.Value for t in axis.ComputeTicks(style)][:4])               # [0.0, 20.0, 40.0, 60.0]
+
+.. pytooling:canvas::
+   :caption: The same axis above and below the plot area, with a unit and secondary ticks.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, Category, CategoryAxis, DiagramBox, TimeAxis, TimeUnit
+   from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
+
+   timeAxis = TimeAxis(0, 750, 360, title="runtime", unit=TimeUnit.Minutes, side=AxisSide.Top | AxisSide.Bottom)
+   testAxis = CategoryAxis(18, title="platform")
+   box =      DiagramBox((timeAxis, testAxis), style=DiagramStyle(secondaryTickLength=2))
+   for name, seconds in (("Linux", 282), ("Windows", 726), ("macOS", 431)):
+     Category(name, categoryID=name, parent=testAxis)
+     middle = testAxis.Position(name)
+     LineSegment2D(
+       Point2D(0, middle), Point2D(timeAxis.Position(seconds), middle), stroke=Stroke(9, RGBAColor(0, 114, 178)),
+       parent=box.PlotArea
+     )
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+
+.. pytooling:canvas::
+   :caption: Two time axes: the vertical one shows how long the n-th run took.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, DiagramBox, TimeAxis, TimeUnit
+
+   begins =    TimeAxis(0, 14400, 360, title="begin of the run", unit=TimeUnit.Hours, side=AxisSide.Bottom)
+   durations = TimeAxis(0, 750, 120, title="runtime", side=AxisSide.Left)
+   box =       DiagramBox((begins, durations), title="Runs of a pipeline")
+   points =    (Point2D(begins.Position(begin), durations.Position(duration)) for begin, duration in (
+     (600, 282), (3900, 726), (7200, 431), (11400, 390), (13800, 610)
+   ))
+   Polyline(points, stroke=Stroke(2, RGBAColor(0, 114, 178)), parent=box.PlotArea)
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+
+.. _STRUCT/Cartesian2D/Components/NumberAxis:
+
+Number Axis
+===========
+
+A :class:`~pyTooling.Cartesian2D.Components.Diagram.NumberAxis` has a range of numbers and a length. By default, it's on
+the left of the plot area. It begins at its lower end, so a larger number is higher. With ``side=AxisSide.Top`` or
+``AxisSide.Bottom``, it's horizontal and begins at its left end.
+
+The distances of its primary ticks are 1, 2, 5, 10, 20, 50 and so on, or 0.5, 0.2, 0.1 and so on. Secondary ticks are
+every 0.2, 0.5, 1, 2, 5, 10 and so on. They follow the same rules as those of a
+:ref:`time axis <STRUCT/Cartesian2D/Components/TimeAxis>`.
+
+All labels of an axis have the same number of decimals. Very large and very small numbers have a power of ten, which is
+drawn once behind the title. Without a title and a unit, the power is drawn alone:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 45 25
+
+   * - Range
+     - Labels
+     - Title and unit
+   * - 0 to 5
+     - ``0``, ``1``, ``2``, ``3``, ``4``, ``5``
+     - *size in B*
+   * - 0 to 1
+     - ``0.0``, ``0.2``, ``0.4``, ``0.6``, ``0.8``, ``1.0``
+     - *size in B*
+   * - 0 to 800,000
+     - ``0``, ``200000``, ``400000``, ``600000``, ``800000``
+     - *size in B*
+   * - reaching 1,000,000
+     - ``0.0``, ``0.5``, ``1.0``, ``1.5``, ``2.0``
+     - *size in 10⁶ B*
+   * - within 0.001
+     - ``0``, ``5``, ``10``, ``15``, ``20``
+     - *size in 10⁻⁶ B*
+
+Parameter ``thousandsSeparator`` is a text between the groups of three digits. With a narrow space,
+``thousandsSeparator="\u202F"``, a label is written as ``200 000``.
+
+The caller chooses the range. :meth:`~pyTooling.Cartesian2D.Components.Diagram.NumberAxis.FromValues` chooses it from
+the numbers of the data: it encloses them, and begins and ends at a primary tick. The range encloses zero, unless it's
+called with ``hasZero=False``.
+
+.. pytooling:canvas::
+   :caption: Columns: a category axis below the plot area, and a number axis, whose range fits the values.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, Category, CategoryAxis, DiagramBox, NumberAxis
+
+   values =   {"Linux": 812, "Windows": 1540, "macOS": 977}
+   platform = CategoryAxis(60, title="platform", side=AxisSide.Bottom)
+   memory =   NumberAxis.FromValues(values.values(), 120, title="memory", unit="MiB")
+   box =      DiagramBox((platform, memory), title="Memory of a job")
+   zero =     memory.Position(0)
+   for name, value in values.items():
+     Category(name, categoryID=name, parent=platform)
+     x = platform.Position(name)
+     LineSegment2D(
+       Point2D(x, zero), Point2D(x, memory.Position(value)), stroke=Stroke(30, RGBAColor(0, 114, 178)),
+       parent=box.PlotArea
+     )
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+
+.. _STRUCT/Cartesian2D/Components/CategoryAxis:
+
+Category Axis
+=============
+
+A :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis` has categories from top to bottom, like the rows of a
+chart. All categories have the same height. The axis is drawn on the left of the plot area, on the right, or on both
+sides: ``side=AxisSide.Left | AxisSide.Right``.
+
+With ``side=AxisSide.Bottom``, ``AxisSide.Top`` or both, the categories are columns from left to right, and have the
+same width. The names are centered. If one name is wider than its column, all names are turned, and read from bottom to
+top. For long names, a vertical axis is easier to read.
+
+The items on the axis are its categories. A :class:`~pyTooling.Cartesian2D.Components.Diagram.Category` has a name,
+which is indented by its depth, and an optional :class:`~pyTooling.Cartesian2D.Components.Style.TextStyle`. It's given
+to the initializer of the axis, or is created with the axis as parameter ``parent``.
+
+A category with an ID is found by :meth:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis.Position`, which returns
+the middle of the category. The ID is any hashable object, unique on its axis. A second category with the same ID raises
+:exc:`~pyTooling.Cartesian2D.Components.Diagram.DuplicateCategoryIDError`.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D.Components.Diagram import Category, CategoryAxis
+
+   axis = CategoryAxis(18)
+   Category("Build",         categoryID="build", parent=axis)
+   Category("Test on Linux", categoryID="test", depth=1, parent=axis)
+
+   print(axis.Length)            # 36
+   print(axis.Position("test"))  # 27.0
+
+The method ``ComputeThickness`` of both axes returns the room, which the labels and the title need beside the plot area.
+So the width of the names is known, before the length of the time axis is chosen.

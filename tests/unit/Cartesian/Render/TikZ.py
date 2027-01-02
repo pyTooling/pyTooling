@@ -31,7 +31,9 @@
 """
 Unit tests for :mod:`pyTooling.Cartesian2D.Render.TikZ`.
 """
+from math                              import cos, radians, sin
 from pathlib                           import Path
+from re                                import search
 from tempfile                          import TemporaryDirectory
 
 from pyTooling.Cartesian2D             import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
@@ -43,12 +45,15 @@ from pyTooling.Cartesian2D             import Angle, Point2D, Offset2D, Size2D, 
                                               CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups      import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing     import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
-                                              CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
-                                              EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                              Polygon, Rectangle, CorneredPolygon, Circle, Ellipse, CircularSector, \
-                                              CircularSegment, Annulus, AnnularSector, EllipticalSector, \
-                                              EllipticalSegment, Path as DrawablePath, Polyline, Text
+                                              CurrentColor, Stroke, Fill, PatternFill, HatchFill, CrossHatchFill, \
+                                              DotFill, Font, LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
+                                              QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Rectangle, \
+                                              CorneredPolygon, Circle, Ellipse, CircularSector, CircularSegment, \
+                                              Annulus, AnnularSector, EllipticalSector, EllipticalSegment, \
+                                              Path as DrawablePath, Polyline, Text
+from pyTooling.Cartesian2D.Render      import UnsupportedCharacterWarning
 from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
+from pyTooling.Warning                 import WarningCollector
 from pyTooling.Testing                 import Testcase
 
 
@@ -500,6 +505,12 @@ class Elements(Testcase):
 		self.assertEqual("\t\t\\path (0,0) circle[radius=1];", lines[3])
 		self.assertEqual("\t\\end{scope}", lines[4])
 
+	def test_Group_SVGAttributes(self) -> None:
+		"""The identifier, the CSS classes and the tooltip of a group are for SVG images only."""
+		lines = _Lines(Group2D(Offset2D(10, 20), identifier="axis", cssClasses=("top", ), tooltip="Time"))
+
+		self.assertListEqual(_Lines(Group2D(Offset2D(10, 20))), lines)
+
 	def test_Group_Down(self) -> None:
 		lines = _Lines(Group2D(Offset2D(10, 20)), direction=YAxisDirection.Down)
 
@@ -600,6 +611,107 @@ class Styles(Testcase):
 		self.assertEqual("\\path[fill] (0,0) circle[radius=1];", line)
 
 
+class WaveFill(PatternFill):
+	"""A pattern no renderer knows."""
+
+
+class Patterns(Testcase):
+	def _Square(self, fill: Fill, direction: YAxisDirection = YAxisDirection.Up) -> str:
+		"""The options of a square from (0,0) to (8,8)."""
+		square = Rectangle(Point2D(0, 0), Point2D(8, 0), Point2D(8, 8), Point2D(0, 8), fill=fill)
+		line =   _Child(square, direction=direction)
+		y =      8 if direction is YAxisDirection.Up else -8
+		end =    f" (0,0) -- (8,0) -- (8,{y}) -- (0,{y}) -- cycle;"
+
+		self.assertStartsWith(line, "\\path[")
+		self.assertEndsWith(line, f"]{end}")
+		return line.removeprefix("\\path[").removesuffix(f"]{end}")
+
+	def test_HatchFill(self) -> None:
+		self.assertEqual(
+			"path picture={\\path[draw={rgb,255:red,0;green,0;blue,255}, draw opacity=1, line width=1pt, solid] "
+			"\\foreach \\y in {0,...,2} {(0,{2+4*\\y}) -- (8,{2+4*\\y})};}",
+			self._Square(HatchFill(RGBAColor(0, 0, 255), angle=0))
+		)
+
+	def test_HatchFill_Angle(self) -> None:
+		"""The lines cover the bounding box on the axes of the pattern."""
+		self.assertEqual(
+			"path picture={\\path[draw={rgb,255:red,0;green,0;blue,255}, draw opacity=0.5, line width=1.5pt, solid, "
+			"rotate=45] "
+			"\\foreach \\y in {0,...,3} {(0,{-6+4*\\y}) -- (11.314,{-6+4*\\y})};}",
+			self._Square(HatchFill(RGBAColor(0, 0, 255, 0.5), lineWidth=1.5))
+		)
+
+	def test_HatchFill_Background(self) -> None:
+		options = self._Square(HatchFill(CurrentColor(), background=RGBAColor(255, 255, 0, 0.5), angle=0))
+
+		self.assertStartsWith(
+			options,
+			"fill={rgb,255:red,255;green,255;blue,0}, fill opacity=0.5, path picture={\\path[draw=., draw opacity=1, line "
+		)
+
+	def test_CrossHatchFill(self) -> None:
+		self.assertEqual(
+			"path picture={\\path[draw=., draw opacity=1, line width=1pt, solid] "
+			"\\foreach \\y in {0,...,2} {(0,{2+4*\\y}) -- (8,{2+4*\\y})} "
+			"\\foreach \\x in {0,...,2} {({2+4*\\x},0) -- ({2+4*\\x},8)};}",
+			self._Square(CrossHatchFill(CurrentColor(), angle=0))
+		)
+
+	def test_DotFill(self) -> None:
+		"""A row of dots is a line with dashes of no length and round ends. It ends behind its last dot."""
+		self.assertEqual(
+			"path picture={\\path[draw=., draw opacity=1, line width=1.5pt, line cap=round, dash pattern=on 0pt off 4pt] "
+			"\\foreach \\y in {0,...,2} {(2,{2+4*\\y}) -- (11,{2+4*\\y})};}",
+			self._Square(DotFill(CurrentColor(), radius=0.75, angle=0))
+		)
+
+	def test_Down(self) -> None:
+		"""The y-coordinates and the angle are negated."""
+		self.assertEqual(
+			"path picture={\\path[draw=., draw opacity=1, line width=1pt, solid, rotate=-45] "
+			"\\foreach \\y in {0,...,3} {(0,{-6+4*\\y}) -- (11.314,{-6+4*\\y})};}",
+			self._Square(HatchFill(CurrentColor()), YAxisDirection.Down)
+		)
+
+	def test_Stroke(self) -> None:
+		"""TikZ draws the outline after the pattern."""
+		line = _Child(Circle(Point2D(0, 0), 1, stroke=BLACK, fill=HatchFill(CurrentColor(), angle=0)))
+
+		self.assertStartsWith(line, "\\path[draw={rgb,255:red,0;green,0;blue,0}, line width=1pt, path picture={")
+
+	def test_Annulus(self) -> None:
+		line = _Child(Annulus(Point2D(0, 0), 1, 2, fill=DotFill(CurrentColor())))
+
+		self.assertStartsWith(line, "\\path[even odd rule, path picture={")
+		self.assertEndsWith(line, "}] (0,0) circle[radius=2] (0,0) circle[radius=1];")
+
+	def test_Frame(self) -> None:
+		"""A pattern is fixed to the origin of the drawing: the offset and the rotation of the group are taken back."""
+		for direction in YAxisDirection:
+			with self.subTest(direction=direction):
+				fill =  HatchFill(CurrentColor(), distance=7, angle=20)
+				group = Group2D(Offset2D(13, 11), (Circle(Point2D(1, 2), 9, fill=fill), ), rotation=65)
+				line =  _Lines(group, direction=direction)[3]
+				match = search(r"solid, rotate=([-.\d]+)\].*\(([-.\d]+),\{([-.\d]+)\+7\*.*--", line)
+				sign =  1 if direction is YAxisDirection.Up else -1
+				angle = radians(sign * float(match[1]) + 65)
+				left =  float(match[2])
+				row =   sign * float(match[3])
+				x =     13 + left * cos(angle) - row * sin(angle)
+				y =     11 + left * sin(angle) + row * cos(angle)
+
+				self.assertAlmostEqual(3.5, (y * cos(radians(20)) - x * sin(radians(20))) % 7, 2)
+
+	def test_Unsupported(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Child(Circle(Point2D(0, 0), 1, fill=WaveFill(RGBAColor(0, 0, 0))))
+
+		self.assertEqual("Pattern is not supported by 'TikZRenderer'.", str(context.exception))
+		self.assertEqual(1, len(context.exception.__notes__))
+
+
 class Rotation(Testcase):
 	def test_Group(self) -> None:
 		lines = _Lines(Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1), ), rotation=90))
@@ -634,3 +746,108 @@ class Rotation(Testcase):
 		self.assertEqual("\t\\begin{scope}[rotate=90, transform shape]", lines[2])
 		self.assertEqual("\t\t\\path (5,0) circle[radius=1];", lines[3])
 		self.assertEqual("\t\\end{scope}", lines[4])
+
+
+class Characters(Testcase):
+	"""Characters, which LaTeX can't typeset, are drawn as an empty box and reported."""
+
+	BOX = r"{\fboxsep=0pt\framebox[0.55em]{\rule{0pt}{0.7em}}}"
+
+	def _Render(self, content: str, **arguments: object) -> tuple[str, list[UnsupportedCharacterWarning]]:
+		"""
+		Render a text.
+
+		:param content:   The text.
+		:param arguments: Further arguments of the renderer.
+		:returns:         A 2-tuple consisting of:
+
+		                  * The LaTeX code of the text.
+		                  * The reported warnings.
+		"""
+		canvas = Canvas2D(YAxisDirection.Down, children=(Text(Point2D(0, 0), content), ))
+		with WarningCollector() as collector:
+			line = TikZRenderer(canvas, **arguments).Render().splitlines()[2]
+
+		return line[line.index(") {") + 3:-2], collector.Warnings
+
+	def test_Supported(self) -> None:
+		"""Letters, punctuation, symbols and the special characters of LaTeX aren't reported."""
+		for content in ("Übung – 5 €", "Größe ≤ 10", "→ ✓ ⚠", "日本語", "Привет"):
+			with self.subTest(content=content):
+				self.assertEqual((content, []), self._Render(content))
+
+		self.assertEqual((r"100\% \& more", []), self._Render("100% & more"))
+
+	def test_Emoji(self) -> None:
+		"""An emoji is written as is, also one composed of several code points, and isn't reported."""
+		for content in (
+			"🐍 Python",
+			"\u2705",                      # in the BMP
+			"\u26A0\uFE0F",                # a text symbol requested as emoji
+			"\U0001F44D\U0001F3FD",        # with a skin tone
+			"\U0001F468\u200D\U0001F4BB",  # two emoji joined to one
+			"\U0001F1E9\U0001F1EA",        # a flag
+			"1\uFE0F\u20E3"                # a key
+		):
+			with self.subTest(content=ascii(content)):
+				self.assertEqual((content, []), self._Render(content))
+
+	def test_Superscripts(self) -> None:
+		"""LaTeX' standard fonts leave out most superscript characters without an error."""
+		self.assertEqual(
+			(r"10\textsuperscript{\textminus}\textsuperscript{1}\textsuperscript{5} m\textsuperscript{2}", []),
+			self._Render("10⁻¹⁵ m²")
+		)
+		self.assertEqual((r"200\,000", []), self._Render("200\u202F000"))
+
+	def test_ControlCharacter(self) -> None:
+		code, warnings = self._Render("\x1B[31m Python_3")
+
+		self.assertEqual(self.BOX + r"[31m Python\_3", code)
+		self.assertEqual(1, len(warnings))
+		self.assertIsInstance(warnings[0], UnsupportedCharacterWarning)
+		self.assertEqual("Character '\\x1b' can't be typeset by LaTeX.", str(warnings[0]))
+		self.assertEqual((
+			"Got text '\\x1b[31m Python_3'.",
+			"An empty box is drawn at its place.",
+			"Name LaTeX code for the character by parameter 'characters'."
+		), warnings[0].Notes)
+		self.assertEqual("\x1B", warnings[0].Character)
+		self.assertEqual("\x1B[31m Python_3", warnings[0].Text)
+
+	def test_SeveralControlCharacters(self) -> None:
+		code, warnings = self._Render("\x00\x7F \uD800")
+
+		self.assertEqual(f"{self.BOX}{self.BOX} {self.BOX}", code)
+		self.assertEqual(["\x00", "\x7F", "\uD800"], [warning.Character for warning in warnings])
+
+	def test_NoCollector(self) -> None:
+		"""Without a collector, the box is drawn, and no exception is raised."""
+		self.assertIn(self.BOX, "\n".join(_Lines(Text(Point2D(0, 0), "\x1B"))))
+
+	def test_Characters(self) -> None:
+		"""The longest given character is replaced by its LaTeX code, which isn't escaped. Others are reported."""
+		characters = {"→": r"$\rightarrow$", "🐍": r"\emoji{snake}", "⚠": "!", "⚠️": "!!", ".": "."}
+		code, warnings = self._Render("🐍 → ⚠ ⚠️ 🐢. & \x1B", characters=characters)
+
+		self.assertEqual(rf"\emoji{{snake}} $\rightarrow$ ! !! 🐢. \& {self.BOX}", code)
+		self.assertEqual(["\x1B"], [warning.Character for warning in warnings])
+
+	def test_Characters_Property(self) -> None:
+		self.assertEqual({}, TikZRenderer(Canvas2D()).Characters)
+		self.assertEqual({"→": "->"}, TikZRenderer(Canvas2D(), characters={"→": "->"}).Characters)
+
+	def test_Characters_Parameter(self) -> None:
+		note = ["Got type 'int' for character '→'."]
+		for characters, exceptionType, message, notes in (
+			([],        TypeError,  "Parameter 'characters' is not a mapping.",                ["Got type 'list'."]),
+			({1: "a"},  TypeError,  "A key of parameter 'characters' is not of type 'str'.",   ["Got type 'int'."]),
+			({"": "a"}, ValueError, "A key of parameter 'characters' is empty.",               None),
+			({"→": 1},  TypeError,  "A value of parameter 'characters' is not of type 'str'.", note)
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					_ = TikZRenderer(Canvas2D(), characters=characters)
+
+				self.assertEqual(message, str(context.exception))
+				self.assertEqual(notes, getattr(context.exception, "__notes__", None))
