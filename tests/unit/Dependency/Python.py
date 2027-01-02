@@ -480,6 +480,23 @@ class Requirements(Testcase):
 		self.assertEqual(["colorama"], [req.name for req in release.Requirements["terminal"]])
 		self.assertEqual([], release.Requirements[None])
 
+	def test_Requirement_SeveralExtras(self) -> None:
+		"""A marker naming several extras puts the requirement under each of them, but under each only once."""
+		release = self._release()
+
+		with WarningCollector() as collector:
+			release.UpdateDetailsFromPyPIJSON(self._json(["xml", "all", "yaml"], [
+				'lxml >= 6.1; extra == "xml" or extra == "all"',
+				'colorama; (extra == "all" and sys_platform == "win32") or (extra == "all" and sys_platform == "cygwin")',
+				'ruamel.yaml; extra == "yaml" or extra == "undeclared"'
+			]))
+
+		self.assertEqual(["lxml"], [req.name for req in release.Requirements["xml"]])
+		self.assertEqual(["lxml", "colorama"], [req.name for req in release.Requirements["all"]])
+		self.assertEqual(["ruamel.yaml"], [req.name for req in release.Requirements["yaml"]])
+		self.assertEqual([], release.Requirements[None])
+		self.assertNotIn(UndeclaredExtraMarkerWarning, [type(warning) for warning in collector.Warnings])
+
 	def test_Requirement_NormalizedExtra(self) -> None:
 		"""``code_style`` and ``code-style`` are the same extra, so the declared spelling stays the key."""
 		release = self._release()
@@ -2422,6 +2439,24 @@ class RequirementsFiles(Testcase):
 
 		self.assertEqual(["pytest", "sphinx", "colorama"], [req.name for req in allRequirements])
 		self.assertEqual("~=9.1", str(allRequirements[0].specifier))
+
+	def test_AllRequirements_Extras(self) -> None:
+		"""A requirement gets the extras of all its statements, the stated requirements aren't changed."""
+		with TemporaryDirectory() as directory:
+			root = Path(directory)
+			self._write(root, "common.txt", "pyTooling[terminal] >= 8.0\nsphinx ~= 9.1\n")
+			self._write(root, "base.txt", "-r common.txt\npyTooling[yaml] >= 9.0; python_version > '3.10'\n")
+			path = self._write(root, "requirements.txt", "PyTooling >= 10.0\n-r base.txt\n")
+
+			requirementsFile = RequirementsFile.Parse(path)
+			allRequirements =  list(requirementsFile.AllRequirements)
+
+		self.assertEqual(["PyTooling", "sphinx"], [req.name for req in allRequirements])
+		self.assertEqual({"terminal", "yaml"}, allRequirements[0].extras)
+		self.assertEqual(">=10.0", str(allRequirements[0].specifier))
+		self.assertIsNone(allRequirements[0].marker)
+		self.assertEqual(set(), allRequirements[1].extras)
+		self.assertEqual([set()], [req.extras for req in requirementsFile.Requirements])
 
 	def test_Includes_Cycle(self) -> None:
 		"""A cycle of ``-r`` lines is raised, not read once and hidden - nobody writes one on purpose."""
