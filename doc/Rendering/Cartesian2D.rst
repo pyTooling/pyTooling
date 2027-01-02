@@ -322,8 +322,8 @@ Characters
 
 A text is written as is, also an emoji. Whether a character is typeset depends on the LaTeX engine and the fonts of the
 document: LuaLaTeX supports Unicode, and typesets emoji, if the document has a font for them. Without such a font, it
-leaves out the character, and writes ``Missing character`` into its log file. pdfLaTeX stops with an error at a character
-it doesn't know.
+leaves out the character, and writes ``Missing character`` into its log file. pdfLaTeX stops with an error at a
+character it doesn't know.
 
 .. code-block:: LaTeX
 
