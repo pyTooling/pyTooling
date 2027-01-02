@@ -69,7 +69,8 @@ from math                                   import ceil, floor, isclose, isfinit
 from typing                                 import ClassVar, Generator, Hashable, Iterable, Optional as Nullable, Self
 
 from pyTooling.Decorators                   import InheritDocString, export, readonly
-from pyTooling.Exceptions                   import DuplicateElementError, ElementNotFoundError, EmptyError
+from pyTooling.Exceptions                   import DuplicateElementError, ElementNotFoundError, EmptyError, \
+                                                   NotInSameHierarchyError
 from pyTooling.MetaClasses                  import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common                       import getFullyQualifiedName
 from pyTooling.Cartesian2D                  import AlreadyOwnedError, Cartesian2DError, Element2D, Offset2D, Point2D, \
@@ -109,6 +110,16 @@ class MissingAxisError(Cartesian2DError):
 @export
 class AxisLengthError(Cartesian2DError):
 	"""The exception is raised when a diagram is measured or drawn, whose opposite axes have different lengths."""
+
+
+@export
+class NotInSameDiagramError(Cartesian2DError, NotInSameHierarchyError):
+	"""The exception is raised when a diagram gets an element, whose axes aren't both in this diagram."""
+
+
+@export
+class OutOfRangeError(Cartesian2DError):
+	"""The exception is raised when a diagram is drawn, and a value is outside of its axis."""
 
 
 @export
@@ -2006,6 +2017,113 @@ class CategoryAxis(Axis):
 
 
 @export
+@abstractclass
+class PlotElement(metaclass=ExtendedType, slots=True):
+	"""
+	Abstract base-class of everything a diagram draws in its plot area by two of its axes, like the bars of a plot.
+
+	The axes are a horizontal and a vertical one of the same diagram. They are read, when the diagram is drawn.
+
+	An element belongs to one diagram, its :attr:`Parent`. It's added to the diagram either by creating it with parameter
+	``parent``, or by giving it to the diagram's initializer.
+
+	A derived class draws itself in :meth:`_CreateElements`, and registers itself in its parent as the last step of its
+	initializer.
+	"""
+
+	_AXES:      ClassVar[tuple[tuple[str, type[Axis]], ...]]  #: Parameter name and type of both axes.
+	_CSS_CLASS: ClassVar[str]                                 #: CSS class of the drawn group in an SVG image.
+	_TOLERANCE: ClassVar[float] = 1e-9                        #: Ignored distance of a value from its axis.
+
+	_axis:        Axis                  #: Axis of the keys.
+	_crossedAxis: Axis                  #: The other axis, which is perpendicular to it.
+	_parent:      Nullable[DiagramBox]  #: The diagram this element belongs to, or ``None``.
+
+	def __init__(self, axis: Axis, crossedAxis: Axis, *, parent: Nullable[DiagramBox] = None) -> None:
+		"""
+		Initializes the axes; the derived class registers itself in its parent.
+
+		The messages name both axes as the derived class names them.
+
+		:param axis:        Axis of the keys.
+		:param crossedAxis: The other axis, which is perpendicular to it.
+		:param parent:      Optional, the diagram this element is added to. Default: ``None``, no parent.
+		:raises ValueError: If parameter 'axis' is None.
+		:raises TypeError:  If parameter 'axis' is not of the needed type of axis.
+		:raises ValueError: If parameter 'crossedAxis' is None.
+		:raises TypeError:  If parameter 'crossedAxis' is not of the needed type of axis.
+		:raises ValueError: If parameter 'crossedAxis' has the same direction as parameter 'axis'.
+		:raises TypeError:  If parameter 'parent' is not of type :class:`DiagramBox`.
+		"""
+		super().__init__()
+
+		(axisName, _), (crossedName, _) = self._AXES
+		for (name, axisType), value in zip(self._AXES, (axis, crossedAxis)):
+			if value is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(value, axisType):
+				ex = TypeError(f"Parameter '{name}' is not of type '{axisType.__name__}'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
+				raise ex
+
+		if axis.IsHorizontal == crossedAxis.IsHorizontal:
+			ex = ValueError(f"Parameter '{crossedName}' has the same direction as parameter '{axisName}'.")
+			ex.add_note(f"Got axes at the sides '{axis._side}' and '{crossedAxis._side}'.")
+			raise ex
+
+		if parent is not None and not isinstance(parent, DiagramBox):
+			ex = TypeError("Parameter 'parent' is not of type 'DiagramBox'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
+		self._axis =        axis
+		self._crossedAxis = crossedAxis
+		self._parent =      None
+
+	@readonly
+	def Parent(self) -> Nullable[DiagramBox]:
+		"""
+		Read-only property to access the diagram this element belongs to (:attr:`_parent`).
+
+		:returns: The diagram, or ``None``, if the element has no parent.
+		"""
+		return self._parent
+
+	@abstractmethod
+	def _CreateElements(self) -> list[Element2D[float]]:
+		"""
+		Draw the element by its axes. The origin is the upper left corner of the plot area.
+
+		:returns:                      A list of new elements.
+		:raises CategoryNotFoundError: If a category axis has no category with a used ID.
+		:raises OutOfRangeError:       If a value is outside of its axis.
+		"""
+
+	def _At(self, along: float, across: float) -> Point2D[float]:
+		"""
+		Convert a position into a point of the plot area.
+
+		:param along:  Coordinate on the axis of the keys.
+		:param across: Coordinate on the other axis.
+		:returns:      A new point.
+		"""
+		return Point2D(along, across) if self._axis.IsHorizontal else Point2D(across, along)
+
+	def _IsInRange(self, axis: RangeAxis, value: float) -> bool:
+		"""
+		Check if a value is between the ends of an axis.
+
+		The rounding error of a sum is ignored.
+
+		:param axis:  The axis.
+		:param value: The value.
+		:returns:     ``True``, if the value is on the axis.
+		"""
+		tolerance = (axis._end - axis._begin) * self._TOLERANCE
+		return axis._begin - tolerance <= value <= axis._end + tolerance
+
+
+@export
 class DiagramBox(Component):
 	"""
 	A diagram: axes around a plot area, a title above, and a legend below.
@@ -2013,12 +2131,13 @@ class DiagramBox(Component):
 	A diagram has at least one horizontal axis at the top or bottom, and at least one vertical axis on the left or right.
 	Opposite sides can have the same axis, or two different ones of the same length.
 
-	The diagram doesn't know what it shows: the caller adds its shapes to the :attr:`PlotArea`, and places them by the
-	method ``Position`` of the axes. Grid lines at the primary ticks of a range, and a stripe in every second category are
-	drawn behind these shapes. Each axis draws its own, unless it's created with ``hasGrid=False``.
+	The data is drawn by the diagram's :attr:`Plots`, like a :class:`~pyTooling.Cartesian2D.Components.Plot.BarPlot`. For
+	everything else, the caller adds its shapes to the :attr:`PlotArea`, and places them by the method ``Position`` of the
+	axes. They are in front of the plots. Grid lines at the primary ticks of a range, and a stripe in every second
+	category are drawn behind the plots. Each axis draws its own, unless it's created with ``hasGrid=False``.
 
-	Axes, categories, shapes in the plot area, and rows of the legend can be added after the diagram was drawn; they are
-	in the next drawing.
+	Axes, categories, plots, shapes in the plot area, and rows of the legend can be added after the diagram was drawn;
+	they are in the next drawing.
 
 	Each part of the drawing is a group with a CSS class, so a script finds it in an SVG image. The axes and the
 	corners between them are marked as sticky, so they can stay in view, while the diagram is moved. The first child of a
@@ -2028,6 +2147,7 @@ class DiagramBox(Component):
 	_axes:          dict[AxisSide, Axis]  #: Axis at each side, by a single side.
 	_title:         Nullable[str]         #: Title above the diagram, or ``None``.
 	_legend:        Nullable[Component]   #: Legend below the diagram, or ``None``.
+	_plots:         list[PlotElement]     #: Plots drawing the data, from back to front.
 	_style:         DiagramStyle          #: Style of the diagram.
 	_plotArea:      Group2D[float]        #: Shapes in the plot area, a child of a canvas, whose y-axis points down.
 	_corner:        Offset2D[float]       #: Upper left corner of the plot area.
@@ -2042,36 +2162,50 @@ class DiagramBox(Component):
 		self,
 		axes:   Nullable[Iterable[Axis]] = None,
 		*,
+		plots:  Nullable[Iterable[PlotElement]] = None,
 		title:  Nullable[str] = None,
 		legend: Nullable[Component] = None,
 		style:  Nullable[DiagramStyle] = None
 	) -> None:
 		"""
-		Initializes a diagram with its axes, title and legend.
+		Initializes a diagram with its axes, plots, title and legend.
 
-		:param axes:                Optional, axes of the diagram, each at the sides it names. Default: ``None``, no axes.
-		:param title:               Optional, title above the diagram. Default: ``None``, no title.
-		:param legend:              Optional, component below the diagram explaining it, like a
-		                            :class:`~pyTooling.Cartesian2D.Components.Structure.StructureBox`. Default: ``None``,
-		                            no legend.
-		:param style:               Optional, style of the diagram. Default: ``None``, the default style.
-		:raises TypeError:          If parameter 'axes' is not iterable.
-		:raises ValueError:         If an element of parameter 'axes' is None.
-		:raises TypeError:          If an element of parameter 'axes' is not of type :class:`Axis`.
-		:raises AlreadyOwnedError:  If an element of parameter 'axes' belongs to a diagram already.
-		:raises DuplicateAxisError: If two axes are at the same side.
-		:raises TypeError:          If parameter 'title' is not of type :class:`str`.
-		:raises ValueError:         If parameter 'title' is empty.
-		:raises TypeError:          If parameter 'legend' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Components.Component`.
-		:raises TypeError:          If parameter 'style' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
+		:param axes:                   Optional, axes of the diagram, each at the sides it names. Default: ``None``, no
+		                               axes.
+		:param plots:                  Optional, plots drawing the data by these axes, from back to front. Default:
+		                               ``None``, no plots.
+		:param title:                  Optional, title above the diagram. Default: ``None``, no title.
+		:param legend:                 Optional, component below the diagram explaining it, like a
+		                               :class:`~pyTooling.Cartesian2D.Components.Structure.StructureBox`. Default: ``None``,
+		                               no legend.
+		:param style:                  Optional, style of the diagram. Default: ``None``, the default style.
+		:raises TypeError:             If parameter 'axes' is not iterable.
+		:raises ValueError:            If an element of parameter 'axes' is None.
+		:raises TypeError:             If an element of parameter 'axes' is not of type :class:`Axis`.
+		:raises AlreadyOwnedError:     If an element of parameter 'axes' belongs to a diagram already.
+		:raises DuplicateAxisError:    If two axes are at the same side.
+		:raises TypeError:             If parameter 'plots' is not iterable.
+		:raises ValueError:            If an element of parameter 'plots' is None.
+		:raises TypeError:             If an element of parameter 'plots' is not of type :class:`PlotElement`.
+		:raises AlreadyOwnedError:     If an element of parameter 'plots' belongs to a diagram already.
+		:raises NotInSameDiagramError: If an axis of a plot isn't an axis of this diagram.
+		:raises TypeError:             If parameter 'title' is not of type :class:`str`.
+		:raises ValueError:            If parameter 'title' is empty.
+		:raises TypeError:             If parameter 'legend' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Components.Component`.
+		:raises TypeError:             If parameter 'style' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
 		"""
 		super().__init__()
 
 		if axes is not None and not isinstance(axes, Iterable):
 			ex = TypeError("Parameter 'axes' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(axes)}'.")
+			raise ex
+
+		if plots is not None and not isinstance(plots, Iterable):
+			ex = TypeError("Parameter 'plots' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(plots)}'.")
 			raise ex
 
 		if title is not None:
@@ -2093,6 +2227,7 @@ class DiagramBox(Component):
 			raise ex
 
 		self._axes =     {}
+		self._plots =    []
 		self._title =    title
 		self._legend =   legend
 		self._style =    DiagramStyle() if style is None else style
@@ -2112,6 +2247,21 @@ class DiagramBox(Component):
 					raise ex from ValueError("An element of parameter 'axes' belongs to a diagram.")
 
 				self._AddAxis(axis)
+
+		if plots is not None:
+			for plot in plots:
+				if plot is None:
+					raise ValueError("An element of parameter 'plots' is None.")
+				elif not isinstance(plot, PlotElement):
+					ex = TypeError("An element of parameter 'plots' is not of type 'PlotElement'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(plot)}'.")
+					raise ex
+				elif plot._parent is not None:
+					raise AlreadyOwnedError(
+						"Plot is owned by a diagram already."
+					) from ValueError("An element of parameter 'plots' belongs to a diagram.")
+
+				self._AddPlot(plot)
 
 	@readonly
 	def TopAxis(self) -> Nullable[Axis]:
@@ -2177,6 +2327,15 @@ class DiagramBox(Component):
 		return self._style
 
 	@readonly
+	def Plots(self) -> tuple[PlotElement, ...]:
+		"""
+		Read-only property to return the plots, which draw the data (:attr:`_plots`).
+
+		:returns: A tuple containing the plots, from back to front, which is the order they were added.
+		"""
+		return tuple(self._plots)
+
+	@readonly
 	def PlotArea(self) -> Group2D[float]:
 		"""
 		Read-only property to access the group, to which the caller adds its shapes (:attr:`_plotArea`).
@@ -2240,6 +2399,22 @@ class DiagramBox(Component):
 			self._axes[side] = axis
 
 		axis._parent = self
+
+	def _AddPlot(self, plot: PlotElement) -> None:
+		"""
+		Add a plot in front of the others.
+
+		:param plot:                   The plot, which has no parent.
+		:raises NotInSameDiagramError: If an axis of the plot isn't an axis of this diagram.
+		"""
+		for (name, _), axis in zip(plot._AXES, (plot._axis, plot._crossedAxis)):
+			if axis._parent is not self:
+				ex = NotInSameDiagramError(f"Axis '{name}' of the plot isn't an axis of this diagram.")
+				ex.add_note(f"Got axis with title '{axis._title}' and side '{axis._side}'.")
+				raise ex
+
+		self._plots.append(plot)
+		plot._parent = self
 
 	def _AxisLength(self, first: AxisSide, second: AxisSide, direction: str) -> float:
 		"""
@@ -2373,10 +2548,12 @@ class DiagramBox(Component):
 
 	def _CreatePlot(self) -> Group2D[float]:
 		"""
-		Create the plot area: its transparent area, the stripes, the grid lines, the shapes of the caller, and the lines of
-		the axes, which cross each other at zero.
+		Create the plot area: its transparent area, the stripes, the grid lines, the plots, the shapes of the caller, and
+		the lines of the axes, which cross each other at zero.
 
-		:returns: A new group.
+		:returns:                      A new group.
+		:raises CategoryNotFoundError: If a plot uses a category, which its axis doesn't have.
+		:raises OutOfRangeError:       If a plot has a value outside of its axis.
 		"""
 		axes =   self._axes
 		left =   self._corner._xOffset
@@ -2390,6 +2567,12 @@ class DiagramBox(Component):
 		for axis in dict.fromkeys(axes[side] for side in sides if side in axes):
 			if axis._hasGrid:
 				shapes += axis._CreateGrid(self._style, left, top, right, bottom)
+
+		for plot in self._plots:
+			group = Group2D(children=plot._CreateElements(), cssClasses=(plot._CSS_CLASS, ))
+			if len(group._children) > 0:
+				group.Move(self._corner)
+				shapes.append(group)
 
 		if len(self._plotArea._children) > 0:
 			plotArea = self._plotArea.Copy()

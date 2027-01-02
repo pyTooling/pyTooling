@@ -35,10 +35,13 @@ Version 10.x (2026)
        title (:ref:`STRUCT/Cartesian2D/Components/NumberAxis`).
      * :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis` has a name per category, like the rows or columns
        of a chart, and converts the ID of a category into a coordinate.
-     * :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox` draws up to four axes, grid lines, stripes,
-       titles and a legend around a plot area, in which the caller draws the data. Its parts have CSS classes in an SVG
-       image. If there are negative values, the axes cross each other at zero
+     * :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox` draws up to four axes, grid lines, stripes, titles
+       and a legend around a plot area. The data is drawn by plots, or by shapes of the caller. Its parts have CSS
+       classes in an SVG image. If there are negative values, the axes cross each other at zero
        (:ref:`STRUCT/Cartesian2D/Components/DiagramCrossing`).
+     * :class:`~pyTooling.Cartesian2D.Components.Plot.BarPlot` draws the values of several series as vertical or
+       horizontal bars, beside each other or stacked. A single bar can have a color of its own
+       (:ref:`STRUCT/Cartesian2D/Components/BarPlot`).
      * Parameter ``characters`` of :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` names LaTeX code for a
        character. A control character, which LaTeX doesn't accept, is drawn as an empty box, and reported by an
        :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` (:ref:`RENDER/Cartesian2D/TikZ/Characters`).
