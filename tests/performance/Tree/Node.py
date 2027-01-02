@@ -118,6 +118,22 @@ class Tree(PerformanceTest):
 
 		self.runTests(wrapper, self.COUNTS)
 
+	def test_Iterate(self) -> None:
+		def wrapper(count: int):
+			rootNode = Node("root")
+			for i in range(10):
+				branch = Node(f"{i}", parent=rootNode)
+				for j in range(1, count // 10):
+					Node(f"{i}.{j}", parent=branch)
+
+			def func():
+				for _ in rootNode.GetDescendants():
+					pass
+
+			return func
+
+		self.runTests(wrapper, self.COUNTS)
+
 	def test_AddFlatTree(self) -> None:
 		def run(count: int):
 			def func():

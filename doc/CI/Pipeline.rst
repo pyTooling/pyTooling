@@ -352,70 +352,100 @@ Competing Solutions
 No package on PyPI models a CI pipeline independently of the service running it. The solutions below are a
 vocabulary or an event format shared by services, a client of one service, or a pipeline to run on one engine.
 
-.. _CI/Pipeline/OpenTelemetry:
+
+.. _CI/Pipeline/Competitors/OpenTelemetry:
 
 OpenTelemetry CI/CD Semantic Conventions
 ========================================
 
-Source: `Semantic conventions for CI/CD <https://opentelemetry.io/docs/specs/semconv/registry/attributes/cicd/>`__,
-in Python as `opentelemetry-semantic-conventions <https://pypi.org/project/opentelemetry-semantic-conventions/>`__.
+Source: `Semantic conventions for CI/CD <https://opentelemetry.io/docs/specs/semconv/registry/attributes/cicd/>`__, in
+Python as :pypi:`opentelemetry-semantic-conventions`. Version 0.67b2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* Names of attributes - ``cicd.pipeline.name``, ``cicd.pipeline.task.run.result`` - for spans and metrics, not a tree of
-  elements. There are no dependencies and no matrices.
+* They are names of attributes - ``cicd.pipeline.name``, ``cicd.pipeline.task.run.result`` - for spans and metrics, not
+  a tree of elements. There are no dependencies and no matrices.
 
 .. rubric:: Standoff
 
 * :mod:`pyTooling.Tracing.CI` writes a pipeline as spans with these attributes, and :class:`~pyTooling.CI.Outcome` takes
   its values from ``cicd.pipeline.task.run.result``.
 
-.. _CI/Pipeline/CDEvents:
+.. rubric:: Advantages
+
+* They are a common vocabulary: tools reading OpenTelemetry's data understand the attributes of any service.
+* They define names for more than a pipeline, e.g. for a worker and its state, and for metrics like the duration of
+  runs.
+
+
+.. _CI/Pipeline/Competitors/CDEvents:
 
 CDEvents
 ========
 
-Source: `CDEvents <https://cdevents.dev/>`__ of the CD Foundation, in Python as :gh:`sdk-python <cdevents/sdk-python>`.
+Source: :gh:`CDEvents <cdevents/spec>` of the CD Foundation, in Python as :gh:`sdk-python <cdevents/sdk-python>`.
+Versions 0.5.1 and 0.0.1-draft, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* Events about a pipeline run or a task run - queued, started, finished - for one service to tell another. Neither
-  nested workflows, matrices nor dependencies are described.
-* The Python SDK isn't on PyPI.
+* They are events about a pipeline run or a task run - queued, started, finished - for one service to tell another.
+  Neither nested workflows, matrices nor dependencies are described.
+* The Python SDK isn't on PyPI. Its only release is a draft.
+
+.. rubric:: Standoff
+
+* The pipeline runs and task runs are described independently of the service: by name, URL and outcome.
 
 .. rubric:: Advantages
 
-* An event format several services and tools send already.
+* Several tools send these events or are integrating them, e.g. Jenkins, Tekton and Argo.
+* An event arrives when something happens. So a program doesn't ask the service again and again.
+* Other events of a software's life are described, too, e.g. changes of a repository, builds, tests and deployments.
 
-.. _CI/Pipeline/Clients:
+
+.. _CI/Pipeline/Competitors/Clients:
 
 Service Clients
 ===============
 
-Source: :gh:`PyGithub <PyGithub/PyGithub>` (``WorkflowRun``, ``WorkflowJob``),
-:gh:`python-gitlab <python-gitlab/python-gitlab>` (``ProjectPipeline``, ``ProjectPipelineJob``, bridges).
+Source: :gh:`PyGithub <PyGithub/PyGithub>` (``WorkflowRun``, ``WorkflowJob``), :gh:`python-gitlab
+<python-gitlab/python-gitlab>` (``ProjectPipeline``, ``ProjectPipelineJob``, bridges).
+Versions 2.11.0 and 9.1.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * Each client models its own service's REST API, so code reading a pipeline is written once per service.
 * GitHub's REST API doesn't report a job's ``needs``, so a workflow run has no dependencies.
 
+.. rubric:: Standoff
+
+* The jobs of a run are objects with their times and results. In PyGithub, a job has its steps, too.
+
 .. rubric:: Advantages
 
+* They read a run from the service. This model is filled by a further package.
 * Every field of the service's API is available, and the client can act - cancel a run, rerun a job.
 
-.. _CI/Pipeline/Engines:
+
+.. _CI/Pipeline/Competitors/Engines:
 
 Pipeline Engines
 ================
 
 Source: :gh:`Hera <argoproj-labs/hera>` for Argo Workflows, :gh:`Tekton <tektoncd/pipeline>` with its Python SDK
-`tekton-pipeline <https://pypi.org/project/tekton-pipeline/>`__ (last release 2021).
+:pypi:`tekton-pipeline`. Versions 7.2.0 and 0.2.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * A pipeline is defined in Python to be run on one engine. A run on another service is not read into it.
+* The latest release of Tekton's Python SDK is from 2021.
+
+.. rubric:: Standoff
+
+* Tasks depend on each other - Hera's ``>>``, Tekton's ``runAfter`` - like the dependencies of this model.
 
 .. rubric:: Advantages
 
-* Tasks depend on each other - Hera's ``>>``, Tekton's ``runAfter`` - like the dependencies of this model.
+* A pipeline isn't only described, but executed on a Kubernetes cluster.
+* Hera reads a pipeline from its YAML file, and writes it again.
+* In Hera, a Python function becomes a task of the pipeline by a decorator.

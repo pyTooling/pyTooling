@@ -632,45 +632,57 @@ Outside Python, a CI pipeline becomes a trace by the GitHub receiver of the Open
 webhooks, it traces runs as they happen - or by the GitHub Action ``otel-export-trace-action``, which exports a run to
 an OTLP endpoint. A trace exported as OTLP is shown by trace viewers like Jaeger and Perfetto.
 
+
 .. _TRACING/Competitors/OpenTelemetry:
 
 OpenTelemetry SDK
 =================
 
-Source: :gh:`opentelemetry-python <open-telemetry/opentelemetry-python>`, on PyPI as
-`opentelemetry-sdk <https://pypi.org/project/opentelemetry-sdk/>`__ and the OTLP exporters.
+Source: :gh:`opentelemetry-python <open-telemetry/opentelemetry-python>`, on PyPI as :pypi:`opentelemetry-sdk` and the
+OTLP exporters. Version 1.46.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* The SDK and its OTLP/HTTP exporter install about a dozen packages, among them ``protobuf``.
-* OTLP/JSON is written by a separate exporter, which is still a beta release
-  (`opentelemetry-exporter-otlp-json-http <https://pypi.org/project/opentelemetry-exporter-otlp-json-http/>`__).
+* The SDK and its OTLP/HTTP exporter install 16 packages, among them :pypi:`protobuf`.
+* OTLP/JSON is written by separate exporters, which are still beta releases
+  (:pypi:`opentelemetry-exporter-otlp-json-http`, :pypi:`opentelemetry-exporter-otlp-json-file`).
 * There is no rendering of a trace; a backend - Jaeger, Grafana Tempo - shows it.
 
 .. rubric:: Standoff
 
 * Both write OTLP, so a trace of this package and a trace of the SDK reach the same collector and viewers.
 * Both accept times measured elsewhere: the SDK takes a ``start_time`` and an ``end_time`` for a span.
+* A ``with``-statement records a timespan and attaches it to the active one.
 
 .. rubric:: Advantages
 
-* The standard of the CNCF, with instrumentation for many libraries and frameworks.
-* Context propagation between processes, sampling, batching, and exporters for gRPC and many backends.
+* It's the standard of the CNCF, with instrumentation for many libraries and frameworks.
+* It has context propagation between processes, sampling, batching, and exporters for gRPC and many backends.
+* A span can link to spans of other traces.
+* It records metrics and logs, too.
+
 
 .. _TRACING/Competitors/otlp-json:
 
 otlp-json
 =========
 
-Source: `otlp-json <https://pypi.org/project/otlp-json/>`__.
+Source: :pypi:`otlp-json`. Version 1.0.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * It encodes the spans of OpenTelemetry's SDK, so the SDK records them.
+* It only writes spans. It doesn't read an OTLP document.
+
+.. rubric:: Standoff
+
+* It writes OTLP/JSON without any dependency of its own.
 
 .. rubric:: Advantages
 
-* Writes OTLP/JSON without any dependency of its own.
+* A program using OpenTelemetry's SDK already needs to call a single function (``encode_spans()``), and its recorded
+  spans, also those of instrumented libraries, are written.
+
 
 .. _TRACING/Competitors/Profilers:
 
@@ -678,14 +690,24 @@ Profilers
 =========
 
 Source: :gh:`VizTracer <gaogaotiantian/viztracer>`, :gh:`pyinstrument <joerick/pyinstrument>`.
+Versions 2.0.0 and 5.1.4, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* They record every function call - or samples of them - not the timespans a program names, and they don't write OTLP.
+* They record every function call - or samples of them -, and they don't write OTLP.
+* pyinstrument doesn't record timespans named by the program.
+
+.. rubric:: Standoff
+
+* VizTracer records a timespan named by the program in a ``with``-statement, too (``log_event()``).
+* pyinstrument writes an HTML page, as this package does for a chart.
 
 .. rubric:: Advantages
 
 * Nothing in the code has to be changed, and each comes with a viewer for its own format.
+* They show which function needs the time, without deciding before what to measure.
+* VizTracer records threads and child processes without further code.
+
 
 .. _TRACING/Competitors/Gantt:
 
@@ -693,13 +715,19 @@ Gantt Charts
 ============
 
 Source: :gh:`plotly <plotly/plotly.py>` (``plotly.express.timeline``), :gh:`matplotlib <matplotlib/matplotlib>`
-(``Axes.broken_barh``).
+(``Axes.broken_barh``). Versions 7.3.0 and 3.11.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * A timeline of plotly or matplotlib draws the bars it is given: the rows, their order and indentation, the waiting
   bars, the colors per category and the statistics of the legend are left to the caller.
 
+.. rubric:: Standoff
+
+* The charts of this package are drawn by plotly and matplotlib. So the same file formats are written, and a chart drawn
+  by plotly is interactive in a browser.
+
 .. rubric:: Advantages
 
-* plotly's chart is interactive in a browser.
+* They draw a timeline of any data, not only of a trace, e.g. from a table of pandas.
+* They draw many other kinds of charts, and combine several of them in one figure.

@@ -1128,12 +1128,13 @@ or :meth:`~pyTooling.LinkedList.Node.Remove`. A list is searched by a predicate
 (:meth:`~pyTooling.LinkedList.LinkedList.Search`), sorted stably (:meth:`~pyTooling.LinkedList.LinkedList.Sort`) and
 reversed in place (:meth:`~pyTooling.LinkedList.LinkedList.Reverse`).
 
-.. _STRUCT/LinkedList/deque:
+
+.. _STRUCT/LinkedList/Competitors/deque:
 
 deque and list
 ==============
 
-Source: :class:`collections.deque` and :class:`list` of the standard library.
+Source: :class:`collections.deque` and :class:`list` of the standard library. Python 3.15, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -1143,25 +1144,29 @@ Source: :class:`collections.deque` and :class:`list` of the standard library.
 .. rubric:: Standoff
 
 * Both are generic in type annotations (``deque[int]``), as :class:`~pyTooling.LinkedList.LinkedList` is.
+* An element is inserted and removed at the end in constant time, and the order can be reversed in place.
 
 .. rubric:: Advantages
 
-* Implemented in C and part of Python, so nothing has to be installed.
+* They are implemented in C and part of Python, so nothing has to be installed.
 * :class:`~collections.deque` appends and pops at both ends in constant time, can be bounded (``maxlen``) and rotated;
   a :class:`list` accesses any index in constant time.
+* They are compared by their values, copied and concatenated, and a :class:`list` is sliced.
+* They need less memory, as there is no object per element beside the value.
 
-.. _STRUCT/LinkedList/llist:
+
+.. _STRUCT/LinkedList/Competitors/llist:
 
 llist
 =====
 
-Source: :gh:`llist <ajakubek/python-llist>`, on PyPI as `llist <https://pypi.org/project/llist/>`__ (0.7.1,
-released 2021-04-26). Its pure Python variant is :gh:`pypy-llist <rgsoda/pypy-llist>`, on PyPI as
-`pyllist <https://pypi.org/project/pyllist/>`__ (0.3, released 2017-11-18).
+Source: :gh:`llist <ajakubek/python-llist>`, on PyPI as :pypi:`llist`. Its pure Python variant is :gh:`pypy-llist
+<rgsoda/pypy-llist>`, on PyPI as :pypi:`pyllist`. Versions 0.7.1 and 0.3, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* No release since 2021, and PyPI holds a source distribution only, so installing it compiles a C extension.
+* There is no release since 2021, and PyPI holds a source distribution only, so installing it compiles a C extension.
+* A node has no key, and a list has no methods for searching by a predicate, sorting and reversing.
 
 .. rubric:: Standoff
 
@@ -1170,6 +1175,7 @@ released 2021-04-26). Its pure Python variant is :gh:`pypy-llist <rgsoda/pypy-ll
 
 .. rubric:: Advantages
 
-* A C extension, which according to its documentation is faster than :class:`~collections.deque` and :class:`list`
+* It's a C extension, which according to its documentation is faster than :class:`~collections.deque` and :class:`list`
   when elements are inserted and removed in the middle of a sequence.
-* A singly linked list (``sllist``) as well.
+* It has a singly linked list (``sllist``) as well.
+* A list can be rotated, and several values are appended at once (``extend``).
