@@ -34,7 +34,7 @@ Unit tests for :mod:`pyTooling.Cartesian2D.Components.Diagram`.
 from typing                                   import Any, Optional as Nullable
 
 from pyTooling.Cartesian2D                    import AlreadyOwnedError
-from pyTooling.Cartesian2D.Drawing            import Font
+from pyTooling.Cartesian2D.Drawing            import Font, LineSegment2D, Text, VerticalAnchor
 from pyTooling.Cartesian2D.Components.Diagram import Axis, AxisSide, Category, CategoryAxis, CategoryNotFoundError, \
                                                      DuplicateCategoryIDError, Tick, TimeAxis, TimeUnit
 from pyTooling.Cartesian2D.Components.Style   import DiagramStyle, TextStyle
@@ -394,16 +394,18 @@ class Categories(Testcase):
 		self.assertEqual("Build", category.Name)
 		self.assertEqual(0, category.Depth)
 		self.assertIsNone(category.ID)
+		self.assertIsNone(category.Identifier)
 		self.assertIsNone(category.Style)
 		self.assertIsNone(category.Parent)
 
 	def test_Properties(self) -> None:
 		axis =     CategoryAxis(20)
 		style =    TextStyle(Font("serif", 8))
-		category = Category("Build", depth=2, categoryID=("job", 5), style=style, parent=axis)
+		category = Category("Build", depth=2, categoryID=("job", 5), identifier="job-5", style=style, parent=axis)
 
 		self.assertEqual(2, category.Depth)
 		self.assertEqual(("job", 5), category.ID)
+		self.assertEqual("job-5", category.Identifier)
 		self.assertIs(style, category.Style)
 		self.assertIs(axis, category.Parent)
 
@@ -420,6 +422,7 @@ class Categories(Testcase):
 			("name",       1,       "Parameter 'name' is not of type 'str'."),
 			("depth",      "1",     "Parameter 'depth' is not of type 'int'."),
 			("categoryID", ["job"], "Parameter 'categoryID' is not hashable."),
+			("identifier", 5,       "Parameter 'identifier' is not of type 'str'."),
 			("style",      "bold",  "Parameter 'style' is not of type 'TextStyle'."),
 			("parent",     "axis",  "Parameter 'parent' is not of type 'CategoryAxis'.")
 		):
@@ -570,3 +573,59 @@ class CategoryAxes(AxisParameters):
 					_ = CategoryAxis(**{"categorySize": 20, name: value})
 
 				self.assertEqual(message, str(context.exception))
+
+
+class AxisDrawings(Testcase):
+	"""The room of an axis is at the coordinates 30 and 70."""
+
+	def test_TimeAxis_Labels(self) -> None:
+		"""At the top, the line is at the lower side of the room, and the labels are above it."""
+		axis = TimeAxis(0, 60, 200, title="time", unit=TimeUnit.Seconds)
+		for side, line, tickEnd, labelY, titleY, anchor in (
+			(AxisSide.Top,    99, 95, 93, 80, VerticalAnchor.Bottom),
+			(AxisSide.Bottom, 70, 74, 76, 89, VerticalAnchor.Top)
+		):
+			with self.subTest(side=side):
+				shapes = axis._CreateLabels(STYLE, side, 30, 70, axis.ComputeThickness(STYLE))
+				lines =  [shape for shape in shapes if isinstance(shape, LineSegment2D)]
+				texts =  [shape for shape in shapes if isinstance(shape, Text)]
+
+				self.assertEqual(((30, line), (230, line)), (lines[0].Start.ToTuple(), lines[0].End.ToTuple()))
+				self.assertEqual(((30, line), (30, tickEnd)), (lines[1].Start.ToTuple(), lines[1].End.ToTuple()))
+				self.assertEqual(["0", "10", "20", "30", "40", "50", "60", "time in s"], [text.Content for text in texts])
+				self.assertEqual((30, labelY), texts[0].Position.ToTuple())
+				self.assertEqual((130, titleY), texts[-1].Position.ToTuple())
+				self.assertEqual({anchor}, {text.Anchor for text in texts})
+
+	def test_TimeAxis_Grid(self) -> None:
+		"""Only primary ticks have a grid line."""
+		axis =  TimeAxis(0, 60, 200, unit=TimeUnit.Seconds)
+		lines = axis._CreateGrid(STYLE, 30, 70, 230, 130)
+
+		self.assertEqual(7, len(lines))
+		self.assertEqual(((30, 70), (30, 130)), (lines[0].Start.ToTuple(), lines[0].End.ToTuple()))
+		self.assertEqual([], axis._CreateGrid(DiagramStyle(gridLine=None), 30, 70, 230, 130))
+
+	def test_TimeAxis_Overhang(self) -> None:
+		self.assertEqual((2.5, 5), TimeAxis(0, 60, 200, unit=TimeUnit.Seconds)._Overhang(STYLE))
+		self.assertEqual((50, 50), TimeAxis(0, 60, 40, title="time since the begin")._Overhang(STYLE))
+
+	def test_CategoryAxis_Labels(self) -> None:
+		"""The names are on the stripes. A name with an identifier is in a group."""
+		axis =   CategoryAxis(20, (Category("Build", identifier="row"), Category("Link", depth=1)))
+		stripe, build, link = axis._CreateLabels(STYLE, AxisSide.Left, 30, 70, 45)
+
+		self.assertEqual((30, 70, 75, 90), stripe.BoundingBox.ToTuple())
+		self.assertEqual("row", build.Identifier)
+		self.assertEqual((36, 80), build.Children[0].Position.ToTuple())
+		self.assertEqual((49, 100), link.Position.ToTuple())
+
+	def test_CategoryAxis_Grid(self) -> None:
+		"""Every second category has a stripe, beginning with the first one."""
+		axis = CategoryAxis(20, (Category("Build"), Category("Link"), Category("Test")))
+
+		self.assertEqual(
+			[(30, 70, 230, 90), (30, 110, 230, 130)],
+			[stripe.BoundingBox.ToTuple() for stripe in axis._CreateGrid(STYLE, 30, 70, 230, 130)]
+		)
+		self.assertEqual([], axis._CreateGrid(DiagramStyle(stripeFill=None), 30, 70, 230, 130))
