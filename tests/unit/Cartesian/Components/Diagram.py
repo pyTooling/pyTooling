@@ -38,10 +38,10 @@ from pyTooling.Cartesian2D.Drawing              import CurrentColor, Fill, Font,
                                                        Stroke, Text, TextAlignment, VerticalAnchor
 from pyTooling.Cartesian2D.Groups               import Canvas2D, Group2D, YAxisDirection
 from pyTooling.Cartesian2D.Render.SVG           import SVGRenderer
-from pyTooling.Cartesian2D.Components.Diagram   import Axis, AxisLengthError, AxisSide, Category, CategoryAxis, \
-                                                       CategoryNotFoundError, DiagramBox, DuplicateAxisError, \
-                                                       DuplicateCategoryIDError, EmptyAxisError, MissingAxisError, \
-                                                       NumberAxis, Tick, TimeAxis, TimeUnit
+from pyTooling.Cartesian2D.Components.Diagram   import Axis, AxisCrossing, AxisLengthError, AxisSide, Category, \
+                                                       CategoryAxis, CategoryNotFoundError, DiagramBox, \
+                                                       DuplicateAxisError, DuplicateCategoryIDError, EmptyAxisError, \
+                                                       MissingAxisError, NumberAxis, Tick, TimeAxis, TimeUnit
 from pyTooling.Cartesian2D.Components.Structure import Compartment, Member, StructureBox
 from pyTooling.Cartesian2D.Components.Style     import DiagramStyle, TextStyle
 from pyTooling.MetaClasses                      import AbstractClassError
@@ -387,7 +387,7 @@ class TimeAxes(AxisParameters):
 		self._CheckStyle(TimeAxis(0, 60, 200).ComputeThickness)
 
 	def test_None(self) -> None:
-		for name in ("begin", "end", "length", "side", "hasGrid"):
+		for name in ("begin", "end", "length", "side", "hasGrid", "crossing"):
 			with self.subTest(name=name):
 				with self.assertRaises(ValueError) as context:
 					_ = TimeAxis(**{"begin": 0, "end": 60, "length": 200, name: None})
@@ -396,13 +396,14 @@ class TimeAxes(AxisParameters):
 
 	def test_Type(self) -> None:
 		for name, value, typeName in (
-			("begin",   "0",   "'float' or 'int'"),
-			("end",     "60",  "'float' or 'int'"),
-			("length",  "200", "'float' or 'int'"),
-			("title",   1,     "'str'"),
-			("unit",    "min", "'TimeUnit'"),
-			("side",    "top", "'AxisSide'"),
-			("hasGrid", 1,     "'bool'")
+			("begin",    "0",    "'float' or 'int'"),
+			("end",      "60",   "'float' or 'int'"),
+			("length",   "200",  "'float' or 'int'"),
+			("title",    1,      "'str'"),
+			("unit",     "min",  "'TimeUnit'"),
+			("side",     "top",  "'AxisSide'"),
+			("hasGrid",  1,      "'bool'"),
+			("crossing", "zero", "'AxisCrossing'")
 		):
 			with self.subTest(name=name):
 				with self.assertRaises(TypeError) as context:
@@ -955,6 +956,129 @@ class AxisDrawings(Testcase):
 			[stripe.BoundingBox.ToTuple() for stripe in axis._CreateGrid(STYLE, 30, 70, 230, 130)]
 		)
 		self.assertEqual([], axis._CreateGrid(DiagramStyle(stripeFill=None), 30, 70, 230, 130))
+
+
+class Crossings(Testcase):
+	"""The plot area is 160 wide and 100 high. Its upper left corner is at 21 and 5, and zero is at 75."""
+
+	def _Lines(self, axis: Axis, crossing: Axis) -> tuple[list[LineSegment2D], Nullable[Group2D]]:
+		"""
+		Draw a diagram of two axes.
+
+		:param axis:     The axis, whose lines are returned.
+		:param crossing: The other axis.
+		:returns:        A 2-tuple consisting of:
+
+		                 * The lines of the axis beside the plot area.
+		                 * The group of the lines, which cross the plot area, or ``None``.
+		"""
+		drawing = DiagramBox((axis, crossing), style=STYLE).Draw()
+		group =   drawing.Children[2 if axis.IsHorizontal else 1]
+		plot =    drawing.Children[0].Children
+		zero =    plot[-1] if isinstance(plot[-1], Group2D) else None
+		return [shape for shape in group.Children if isinstance(shape, LineSegment2D)], zero
+
+	def test_Members(self) -> None:
+		self.assertEqual([("Side", 0), ("Zero", 1)], [(member.name, member.value) for member in AxisCrossing])
+
+	def test_Default(self) -> None:
+		self.assertIs(AxisCrossing.Zero, TimeAxis(0, 60, 200).Crossing)
+		self.assertIs(AxisCrossing.Zero, NumberAxis(0, 60, 200).Crossing)
+		self.assertIs(AxisCrossing.Zero, CategoryAxis(20).Crossing)
+		self.assertIs(AxisCrossing.Side, NumberAxis(0, 60, 200, crossing=AxisCrossing.Side).Crossing)
+		self.assertIs(AxisCrossing.Side, NumberAxis.FromValues((1, 2), 200, crossing=AxisCrossing.Side).Crossing)
+
+	def test_Column(self) -> None:
+		"""The line of the category axis is at zero, and the name of the category is beside the plot area."""
+		for side in (AxisSide.Bottom, AxisSide.Top):
+			with self.subTest(side=side):
+				axis = CategoryAxis(160, (Category("Build"), ), side=side)
+				lines, zero = self._Lines(axis, NumberAxis(-10, 30, 100))
+				left = 21
+				top =  5 if side is AxisSide.Bottom else 22
+
+				self.assertEqual([], lines)
+				self.assertEqual(1, len(zero.Children))
+				self.assertEqual((left, top + 75), zero.Children[0].Start.ToTuple())
+				self.assertEqual((left + 160, top + 75), zero.Children[0].End.ToTuple())
+
+	def test_Row(self) -> None:
+		"""A vertical category axis has a line only, if it's at zero."""
+		for begin, crossing, hasLine in (
+			(-10, AxisCrossing.Zero, True),
+			(-10, AxisCrossing.Side, False),
+			(0,   AxisCrossing.Zero, False)
+		):
+			with self.subTest(begin=begin, crossing=crossing):
+				axis = CategoryAxis(20, (Category("Build"), ), crossing=crossing)
+				lines, zero = self._Lines(axis, NumberAxis(begin, 30, 160, side=AxisSide.Bottom))
+
+				self.assertEqual([], lines)
+				self.assertEqual(hasLine, zero is not None)
+				if hasLine:
+					self.assertEqual(((77, 0), (77, 20)), (zero.Children[0].Start.ToTuple(), zero.Children[0].End.ToTuple()))
+
+	def test_Ticks(self) -> None:
+		"""The ticks are at the line, and the labels are at the side of the plot area."""
+		axis = NumberAxis(0, 1, 160, side=AxisSide.Bottom)
+		lines, zero = self._Lines(axis, NumberAxis(-10, 30, 100))
+		labels = [shape for shape in axis.Parent.Draw().Children[2].Children if isinstance(shape, Text)]
+
+		self.assertEqual([], lines)
+		self.assertEqual(((21, 80), (181, 80)), (zero.Children[0].Start.ToTuple(), zero.Children[0].End.ToTuple()))
+		self.assertEqual(((21, 80), (21, 84)), (zero.Children[1].Start.ToTuple(), zero.Children[1].End.ToTuple()))
+		self.assertEqual({5 + 100 + 6}, {label.Position.Y for label in labels})
+
+	def test_Side(self) -> None:
+		"""The line is at the side, if zero is at an end of the crossed axis or outside of it, or if it's chosen."""
+		for begin, end, crossing in (
+			(0,   30, AxisCrossing.Zero),
+			(-30, 0,  AxisCrossing.Zero),
+			(10,  30, AxisCrossing.Zero),
+			(-10, 30, AxisCrossing.Side)
+		):
+			with self.subTest(begin=begin, end=end, crossing=crossing):
+				axis = CategoryAxis(160, (Category("Build"), ), side=AxisSide.Bottom, crossing=crossing)
+				lines, zero = self._Lines(axis, NumberAxis(begin, end, 100))
+
+				self.assertIsNone(zero)
+				self.assertEqual([105], [line.Start.Y for line in lines])
+
+	def test_BothAxes(self) -> None:
+		"""Two axes with negative values cross each other at the point 0, 0."""
+		_, zero = self._Lines(NumberAxis(-4, 4, 160, side=AxisSide.Bottom), NumberAxis(-10, 30, 100))
+		vertical =   next(line for line in zero.Children if line.End.Y - line.Start.Y > 50)
+		horizontal = next(line for line in zero.Children if line.End.X - line.Start.X > 50)
+
+		self.assertEqual((5, 105), (vertical.Start.Y, vertical.End.Y))
+		self.assertAlmostEqual(5 + 75, horizontal.Start.Y)
+		self.assertAlmostEqual(horizontal.Start.X + 80, vertical.Start.X)
+
+	def test_BothSides(self) -> None:
+		"""The line of an axis on both sides is drawn once. If different axes are crossed, the left one is taken first."""
+		axis =  CategoryAxis(160, (Category("Build"), ), side=AxisSide.Top | AxisSide.Bottom)
+		left =  NumberAxis(-10, 30, 100)
+		right = NumberAxis(-50, 50, 100, side=AxisSide.Right)
+		zero =  DiagramBox((axis, right, left), style=STYLE).Draw().Children[0].Children[-1]
+
+		self.assertEqual([22 + 75], [line.Start.Y for line in zero.Children])
+
+	def test_NoLine(self) -> None:
+		style = DiagramStyle(axisLine=None)
+		axes =  (NumberAxis(-4, 4, 160, side=AxisSide.Bottom), NumberAxis(-10, 30, 100))
+		box =   DiagramBox(axes, style=style)
+
+		self.assertNotIn("pytooling-diagram-zero", SVGRenderer(box.Draw()).Render())
+
+	def test_Data(self) -> None:
+		"""The lines are in front of the data."""
+		axes = (NumberAxis(-4, 4, 160, side=AxisSide.Bottom), NumberAxis(-10, 30, 100))
+		box =  DiagramBox(axes, style=STYLE)
+		LineSegment2D(Point2D(0, 0), Point2D(160, 100), stroke=Stroke(1, CurrentColor()), parent=box.PlotArea)
+		*_, data, zero = box.Draw().Children[0].Children
+
+		self.assertEqual((), data.CSSClasses)
+		self.assertEqual(("pytooling-diagram-zero", ), zero.CSSClasses)
 
 
 class DiagramBoxes(Testcase):

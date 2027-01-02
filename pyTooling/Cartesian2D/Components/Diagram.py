@@ -122,6 +122,18 @@ class AxisSide(Flag):
 
 
 @export
+class AxisCrossing(Enum):
+	"""
+	The place, at which the line of an axis crosses the plot area.
+
+	The labels are always beside the plot area, so they don't cover the data.
+	"""
+
+	Side = 0  #: At the side of the plot area.
+	Zero = 1  #: At the zero of the crossed axis, if it's between its ends, else at the side of the plot area.
+
+
+@export
 class TimeUnit(Enum):
 	"""The unit of the labels of a time axis."""
 
@@ -269,7 +281,8 @@ class Axis(metaclass=ExtendedType, slots=True):
 	length. The coordinates of a horizontal axis are counted from left to right, those of a vertical one from top to
 	bottom. The :attr:`Unit` of its values is drawn behind the title, like *runtime in min*.
 
-	The :attr:`Side` says, if the axis is horizontal or vertical (:attr:`IsHorizontal`).
+	The :attr:`Side` says, if the axis is horizontal or vertical (:attr:`IsHorizontal`). The :attr:`Crossing` says, where
+	its line crosses the plot area, if the crossed axis has negative values.
 
 	An axis belongs to one diagram, its :attr:`Parent`. It's added to the diagram either by creating it with parameter
 	``parent``, or by giving it to the diagram's initializer.
@@ -278,18 +291,20 @@ class Axis(metaclass=ExtendedType, slots=True):
 	in :meth:`_CreateGrid`. It registers itself in its parent as the last step of its initializer.
 	"""
 
-	_side:    AxisSide              #: Sides of the plot area, at which the axis is drawn.
-	_title:   Nullable[str]         #: Title of the axis, or ``None``.
-	_hasGrid: bool                  #: ``True``, if grid lines or stripes of the axis are drawn in the plot area.
-	_parent:  Nullable[DiagramBox]  #: The diagram this axis belongs to, or ``None``.
+	_side:     AxisSide              #: Sides of the plot area, at which the axis is drawn.
+	_title:    Nullable[str]         #: Title of the axis, or ``None``.
+	_hasGrid:  bool                  #: ``True``, if grid lines or stripes of the axis are drawn in the plot area.
+	_crossing: AxisCrossing          #: Place, at which the line of the axis crosses the plot area.
+	_parent:   Nullable[DiagramBox]  #: The diagram this axis belongs to, or ``None``.
 
 	def __init__(
 		self,
-		side:    AxisSide,
-		title:   Nullable[str] = None,
+		side:     AxisSide,
+		title:    Nullable[str] = None,
 		*,
-		hasGrid: bool = True,
-		parent:  Nullable[DiagramBox] = None
+		hasGrid:  bool = True,
+		crossing: AxisCrossing = AxisCrossing.Zero,
+		parent:   Nullable[DiagramBox] = None
 	) -> None:
 		"""
 		Initializes the side and the title of an axis; the derived class registers itself in its parent.
@@ -297,6 +312,8 @@ class Axis(metaclass=ExtendedType, slots=True):
 		:param side:        Sides of the plot area, at which the axis is drawn.
 		:param title:       Optional, title of the axis. Default: ``None``, no title.
 		:param hasGrid:     Optional, ``False`` leaves out the grid lines or stripes of the axis. Default: ``True``.
+		:param crossing:    Optional, place, at which the line of the axis crosses the plot area. Default:
+		                    ``AxisCrossing.Zero``.
 		:param parent:      Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError: If parameter 'side' is None.
 		:raises TypeError:  If parameter 'side' is not of type :class:`AxisSide`.
@@ -307,6 +324,8 @@ class Axis(metaclass=ExtendedType, slots=True):
 		:raises ValueError: If parameter 'title' is empty.
 		:raises ValueError: If parameter 'hasGrid' is None.
 		:raises TypeError:  If parameter 'hasGrid' is not of type :class:`bool`.
+		:raises ValueError: If parameter 'crossing' is None.
+		:raises TypeError:  If parameter 'crossing' is not of type :class:`AxisCrossing`.
 		:raises TypeError:  If parameter 'parent' is not of type :class:`DiagramBox`.
 		"""
 		if side is None:
@@ -339,15 +358,23 @@ class Axis(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(hasGrid)}'.")
 			raise ex
 
+		if crossing is None:
+			raise ValueError("Parameter 'crossing' is None.")
+		elif not isinstance(crossing, AxisCrossing):
+			ex = TypeError("Parameter 'crossing' is not of type 'AxisCrossing'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(crossing)}'.")
+			raise ex
+
 		if parent is not None and not isinstance(parent, DiagramBox):
 			ex = TypeError("Parameter 'parent' is not of type 'DiagramBox'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
 			raise ex
 
-		self._side =    side
-		self._title =   title
-		self._hasGrid = hasGrid
-		self._parent =  None
+		self._side =     side
+		self._title =    title
+		self._hasGrid =  hasGrid
+		self._crossing = crossing
+		self._parent =   None
 
 	@readonly
 	def Side(self) -> AxisSide:
@@ -385,6 +412,15 @@ class Axis(metaclass=ExtendedType, slots=True):
 		:returns: ``True``, if they are drawn. The style of the diagram can leave them out nevertheless.
 		"""
 		return self._hasGrid
+
+	@readonly
+	def Crossing(self) -> AxisCrossing:
+		"""
+		Read-only property to access the place, at which the line of the axis crosses the plot area (:attr:`_crossing`).
+
+		:returns: The place. The line is at the side, if the crossed axis has no zero between its ends.
+		"""
+		return self._crossing
 
 	@readonly
 	def Parent(self) -> Nullable[DiagramBox]:
@@ -453,12 +489,49 @@ class Axis(metaclass=ExtendedType, slots=True):
 		overhang = max(0.0, (self._TextWidth(caption, style._smallFont) - self.Length) / 2)
 		return overhang, overhang
 
+	def _ZeroPosition(self) -> Nullable[float]:
+		"""
+		Return the coordinate of zero.
+
+		:returns: The coordinate, or ``None``, if zero isn't between the ends. By default, an axis has no zero.
+		"""
+		return None
+
+	def _CrossingPosition(self) -> Nullable[float]:
+		"""
+		Return the coordinate of the crossed axis, at which the line of this axis is drawn.
+
+		If two different axes are crossed, the one at the top or on the left is taken first.
+
+		:returns: The coordinate, or ``None``, if the line is at the side of the plot area.
+		"""
+		if self._crossing is AxisCrossing.Side or (parent := self._parent) is None:
+			return None
+
+		for axis in (parent.LeftAxis, parent.RightAxis) if self.IsHorizontal else (parent.TopAxis, parent.BottomAxis):
+			if axis is not None and (position := axis._ZeroPosition()) is not None:
+				return position
+
+		return None
+
+	@abstractmethod
+	def _CreateLine(self, style: DiagramStyle, side: AxisSide, left: float, top: float) -> list[Element2D[float]]:
+		"""
+		Draw the line of the axis with its ticks.
+
+		:param style: The style of the diagram.
+		:param side:  The side, a single one.
+		:param left:  Left end of the line of a horizontal axis, or horizontal position of a vertical one.
+		:param top:   Upper end of the line of a vertical axis, or vertical position of a horizontal one.
+		:returns:     A list of new elements. It's empty, if the style has no line.
+		"""
+
 	@abstractmethod
 	def _CreateLabels(
 		self, style: DiagramStyle, side: AxisSide, left: float, top: float, thickness: float
 	) -> list[Element2D[float]]:
 		"""
-		Draw the axis with its labels at one side of the plot area.
+		Draw the axis with its labels at one side of the plot area. Its line is drawn, if it's at this side.
 
 		:param style:     The style of the diagram.
 		:param side:      The side, a single one.
@@ -579,14 +652,15 @@ class RangeAxis(Axis):
 
 	def __init__(
 		self,
-		begin:   float,
-		end:     float,
-		length:  float,
-		side:    AxisSide,
-		title:   Nullable[str] = None,
+		begin:    float,
+		end:      float,
+		length:   float,
+		side:     AxisSide,
+		title:    Nullable[str] = None,
 		*,
-		hasGrid: bool = True,
-		parent:  Nullable[DiagramBox] = None
+		hasGrid:  bool = True,
+		crossing: AxisCrossing = AxisCrossing.Zero,
+		parent:   Nullable[DiagramBox] = None
 	) -> None:
 		"""
 		Initializes the range and the length of an axis; the derived class registers itself in its parent.
@@ -597,6 +671,8 @@ class RangeAxis(Axis):
 		:param side:        Sides of the plot area, at which the axis is drawn.
 		:param title:       Optional, title of the axis. Default: ``None``, no title.
 		:param hasGrid:     Optional, ``False`` leaves out the grid lines at the primary ticks. Default: ``True``.
+		:param crossing:    Optional, place, at which the line of the axis crosses the plot area. Default:
+		                    ``AxisCrossing.Zero``.
 		:param parent:      Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError: If parameter 'begin' is None.
 		:raises TypeError:  If parameter 'begin' is not of type :class:`float` or :class:`int`.
@@ -616,9 +692,11 @@ class RangeAxis(Axis):
 		:raises ValueError: If parameter 'title' is empty.
 		:raises ValueError: If parameter 'hasGrid' is None.
 		:raises TypeError:  If parameter 'hasGrid' is not of type :class:`bool`.
+		:raises ValueError: If parameter 'crossing' is None.
+		:raises TypeError:  If parameter 'crossing' is not of type :class:`AxisCrossing`.
 		:raises TypeError:  If parameter 'parent' is not of type :class:`DiagramBox`.
 		"""
-		super().__init__(side, title, hasGrid=hasGrid, parent=parent)
+		super().__init__(side, title, hasGrid=hasGrid, crossing=crossing, parent=parent)
 
 		for name, number in (
 			("begin",  begin),
@@ -796,6 +874,35 @@ class RangeAxis(Axis):
 		return first, last
 
 	@InheritDocString(Axis)
+	def _ZeroPosition(self) -> Nullable[float]:
+		return self.Position(0) if self._begin < 0 < self._end else None
+
+	@InheritDocString(Axis)
+	def _CreateLine(self, style: DiagramStyle, side: AxisSide, left: float, top: float) -> list[Element2D[float]]:
+		if style._axisLine is None:
+			return []
+
+		direction = -1 if side in AxisSide.Top | AxisSide.Left else 1
+		if self.IsHorizontal:
+			lines = [(Point2D(left, top), Point2D(left + self._length, top))]
+		else:
+			lines = [(Point2D(left, top), Point2D(left, top + self._length))]
+
+		for tick in self.ComputeTicks(style):
+			length = direction * (style._secondaryTickLength if tick._label is None else style._primaryTickLength)
+			if length == 0:
+				continue
+
+			if self.IsHorizontal:
+				x = left + tick._position
+				lines.append((Point2D(x, top), Point2D(x, top + length)))
+			else:
+				y = top + tick._position
+				lines.append((Point2D(left, y), Point2D(left + length, y)))
+
+		return [LineSegment2D(start, end, stroke=style._axisLine) for start, end in lines]
+
+	@InheritDocString(Axis)
 	def _CreateLabels(
 		self, style: DiagramStyle, side: AxisSide, left: float, top: float, thickness: float
 	) -> list[Element2D[float]]:
@@ -803,28 +910,9 @@ class RangeAxis(Axis):
 		isFirst =      side in AxisSide.Top | AxisSide.Left
 		direction =    -1 if isFirst else 1
 		line =         (top if isHorizontal else left) + (thickness if isFirst else 0)
-		ticks =        self.ComputeTicks(style)
-
-		def at(along: float, across: float) -> Point2D[float]:
-			"""
-			Nested function converting a position on the axis into a point.
-
-			:param along:  Coordinate in the plot area.
-			:param across: Distance from the axis' line, away from the plot area.
-			:returns:      A new point.
-			"""
-			if isHorizontal:
-				return Point2D(left + along, line + direction * across)
-
-			return Point2D(line + direction * across, top + along)
-
-		shapes: list[Element2D[float]] = []
-		if style._axisLine is not None:
-			shapes.append(LineSegment2D(at(0, 0), at(self._length, 0), stroke=style._axisLine))
-			for tick in ticks:
-				length = style._secondaryTickLength if tick._label is None else style._primaryTickLength
-				if length > 0:
-					shapes.append(LineSegment2D(at(tick._position, 0), at(tick._position, length), stroke=style._axisLine))
+		shapes =       []
+		if self._CrossingPosition() is None:
+			shapes = self._CreateLine(style, side, left, line) if isHorizontal else self._CreateLine(style, side, line, top)
 
 		if isHorizontal:
 			alignment = TextAlignment.Center
@@ -833,17 +921,20 @@ class RangeAxis(Axis):
 			alignment = TextAlignment.Right if isFirst else TextAlignment.Left
 			anchor =    VerticalAnchor.Middle
 
-		distance = self._LabelDistance(style)
-		for tick in ticks:
+		across = line + direction * self._LabelDistance(style)
+		for tick in self.ComputeTicks(style):
 			if tick._label is not None:
+				position = Point2D(left + tick._position, across) if isHorizontal else Point2D(across, top + tick._position)
 				shapes.append(Text(
-					at(tick._position, distance), tick._label, font=style._smallFont, fill=style._textFill, alignment=alignment,
-					anchor=anchor
+					position, tick._label, font=style._smallFont, fill=style._textFill, alignment=alignment, anchor=anchor
 				))
 
 		if (caption := self._Caption()) is not None:
-			position = at(0, self._CaptionDistance(style))
-			shapes.append(self._CreateCaption(caption, style, side, position._x, position._y))
+			across = line + direction * self._CaptionDistance(style)
+			if isHorizontal:
+				shapes.append(self._CreateCaption(caption, style, side, left, across))
+			else:
+				shapes.append(self._CreateCaption(caption, style, side, across, top))
 
 		return shapes
 
@@ -965,15 +1056,16 @@ class TimeAxis(RangeAxis):
 
 	def __init__(
 		self,
-		begin:   float,
-		end:     float,
-		length:  float,
+		begin:    float,
+		end:      float,
+		length:   float,
 		*,
-		title:   Nullable[str] = None,
-		unit:    Nullable[_TimeUnit] = None,
-		side:    AxisSide = AxisSide.Top,
-		hasGrid: bool = True,
-		parent:  Nullable[DiagramBox] = None
+		title:    Nullable[str] = None,
+		unit:     Nullable[_TimeUnit] = None,
+		side:     AxisSide = AxisSide.Top,
+		hasGrid:  bool = True,
+		crossing: AxisCrossing = AxisCrossing.Zero,
+		parent:   Nullable[DiagramBox] = None
 	) -> None:
 		"""
 		Initializes a time axis from its range and length.
@@ -987,6 +1079,8 @@ class TimeAxis(RangeAxis):
 		:param side:                Optional, sides of the plot area, at which the axis is drawn: one side, or two opposite
 		                            ones. Default: ``AxisSide.Top``.
 		:param hasGrid:             Optional, ``False`` leaves out the grid lines at the primary ticks. Default: ``True``.
+		:param crossing:            Optional, place, at which the line of the axis crosses the plot area. Default:
+		                            ``AxisCrossing.Zero``.
 		:param parent:              Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError:         If parameter 'begin' is None.
 		:raises TypeError:          If parameter 'begin' is not of type :class:`float` or :class:`int`.
@@ -1007,10 +1101,12 @@ class TimeAxis(RangeAxis):
 		:raises ValueError:         If parameter 'side' is neither horizontal nor vertical.
 		:raises ValueError:         If parameter 'hasGrid' is None.
 		:raises TypeError:          If parameter 'hasGrid' is not of type :class:`bool`.
+		:raises ValueError:         If parameter 'crossing' is None.
+		:raises TypeError:          If parameter 'crossing' is not of type :class:`AxisCrossing`.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`DiagramBox`.
 		:raises DuplicateAxisError: If parameter 'parent' has an axis at one of the sides already.
 		"""
-		super().__init__(begin, end, length, side, title, hasGrid=hasGrid, parent=parent)
+		super().__init__(begin, end, length, side, title, hasGrid=hasGrid, crossing=crossing, parent=parent)
 
 		if unit is not None and not isinstance(unit, TimeUnit):
 			ex = TypeError("Parameter 'unit' is not of type 'TimeUnit'.")
@@ -1134,6 +1230,7 @@ class NumberAxis(RangeAxis):
 		thousandsSeparator: str = "",
 		side:               AxisSide = AxisSide.Left,
 		hasGrid:            bool = True,
+		crossing:           AxisCrossing = AxisCrossing.Zero,
 		parent:             Nullable[DiagramBox] = None
 	) -> None:
 		"""
@@ -1150,6 +1247,8 @@ class NumberAxis(RangeAxis):
 		:param side:                Optional, sides of the plot area, at which the axis is drawn: one side, or two opposite
 		                            ones. Default: ``AxisSide.Left``.
 		:param hasGrid:             Optional, ``False`` leaves out the grid lines at the primary ticks. Default: ``True``.
+		:param crossing:            Optional, place, at which the line of the axis crosses the plot area. Default:
+		                            ``AxisCrossing.Zero``.
 		:param parent:              Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError:         If parameter 'begin' is None.
 		:raises TypeError:          If parameter 'begin' is not of type :class:`float` or :class:`int`.
@@ -1174,10 +1273,12 @@ class NumberAxis(RangeAxis):
 		:raises ValueError:         If parameter 'side' is neither horizontal nor vertical.
 		:raises ValueError:         If parameter 'hasGrid' is None.
 		:raises TypeError:          If parameter 'hasGrid' is not of type :class:`bool`.
+		:raises ValueError:         If parameter 'crossing' is None.
+		:raises TypeError:          If parameter 'crossing' is not of type :class:`AxisCrossing`.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`DiagramBox`.
 		:raises DuplicateAxisError: If parameter 'parent' has an axis at one of the sides already.
 		"""
-		super().__init__(begin, end, length, side, title, hasGrid=hasGrid, parent=parent)
+		super().__init__(begin, end, length, side, title, hasGrid=hasGrid, crossing=crossing, parent=parent)
 
 		if unit is not None:
 			if not isinstance(unit, str):
@@ -1217,6 +1318,7 @@ class NumberAxis(RangeAxis):
 		thousandsSeparator: str = "",
 		side:               AxisSide = AxisSide.Left,
 		hasGrid:            bool = True,
+		crossing:           AxisCrossing = AxisCrossing.Zero,
 		parent:             Nullable[DiagramBox] = None
 	) -> Self:
 		"""
@@ -1237,6 +1339,8 @@ class NumberAxis(RangeAxis):
 		:param side:                Optional, sides of the plot area, at which the axis is drawn: one side, or two opposite
 		                            ones. Default: ``AxisSide.Left``.
 		:param hasGrid:             Optional, ``False`` leaves out the grid lines at the primary ticks. Default: ``True``.
+		:param crossing:            Optional, place, at which the line of the axis crosses the plot area. Default:
+		                            ``AxisCrossing.Zero``.
 		:param parent:              Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:returns:                   A new axis.
 		:raises ValueError:         If parameter 'values' is None.
@@ -1300,7 +1404,7 @@ class NumberAxis(RangeAxis):
 		axis._RoundRange(DiagramStyle() if style is None else style)
 		return cls(
 			axis._begin, axis._end, length, title=title, unit=unit, thousandsSeparator=thousandsSeparator, side=side,
-			hasGrid=hasGrid, parent=parent
+			hasGrid=hasGrid, crossing=crossing, parent=parent
 		)
 
 	@readonly
@@ -1541,6 +1645,8 @@ class CategoryAxis(Axis):
 	The names beside a vertical axis are aligned to the left, and indented by the category's :attr:`~Category.Depth`. The
 	names of a horizontal axis are centered. If one of them is wider than its category, all are turned, and read from
 	bottom to top. The name of a nested category is farther away from the plot area.
+
+	A horizontal axis has a line. A vertical one has a line only, if it crosses the plot area at zero.
 	"""
 
 	_categorySize:   float                     #: Height of a category of a vertical axis, or width of a horizontal one's.
@@ -1555,6 +1661,7 @@ class CategoryAxis(Axis):
 		title:        Nullable[str] = None,
 		side:         AxisSide = AxisSide.Left,
 		hasGrid:      bool = True,
+		crossing:     AxisCrossing = AxisCrossing.Zero,
 		parent:       Nullable[DiagramBox] = None
 	) -> None:
 		"""
@@ -1568,6 +1675,8 @@ class CategoryAxis(Axis):
 		:param side:                      Optional, sides of the plot area, at which the axis is drawn: one side, or two
 		                                  opposite ones. Default: ``AxisSide.Left``.
 		:param hasGrid:                   Optional, ``False`` leaves out the stripes of the categories. Default: ``True``.
+		:param crossing:                  Optional, place, at which the line of the axis crosses the plot area. Default:
+		                                  ``AxisCrossing.Zero``.
 		:param parent:                    Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError:               If parameter 'categorySize' is None.
 		:raises TypeError:                If parameter 'categorySize' is not of type :class:`float` or :class:`int`.
@@ -1584,10 +1693,12 @@ class CategoryAxis(Axis):
 		:raises ValueError:               If parameter 'side' is neither horizontal nor vertical.
 		:raises ValueError:               If parameter 'hasGrid' is None.
 		:raises TypeError:                If parameter 'hasGrid' is not of type :class:`bool`.
+		:raises ValueError:               If parameter 'crossing' is None.
+		:raises TypeError:                If parameter 'crossing' is not of type :class:`AxisCrossing`.
 		:raises TypeError:                If parameter 'parent' is not of type :class:`DiagramBox`.
 		:raises DuplicateAxisError:       If parameter 'parent' has an axis at one of the sides already.
 		"""
-		super().__init__(side, title, hasGrid=hasGrid, parent=parent)
+		super().__init__(side, title, hasGrid=hasGrid, crossing=crossing, parent=parent)
 
 		if categorySize is None:
 			raise ValueError("Parameter 'categorySize' is None.")
@@ -1771,8 +1882,8 @@ class CategoryAxis(Axis):
 		if self._HasStripes():
 			shapes = self._CreateGrid(style, left, min(line, end), right, max(line, end))
 
-		if style._axisLine is not None:
-			shapes.append(LineSegment2D(Point2D(left, line), Point2D(right, line), stroke=style._axisLine))
+		if self._CrossingPosition() is None:
+			shapes += self._CreateLine(style, side, left, line)
 
 		isTurned = self._IsTurned(style)
 		for category in self._categories:
@@ -1792,6 +1903,14 @@ class CategoryAxis(Axis):
 			shapes.append(self._CreateCaption(self._title, style, side, left, end + direction * style._padding / 2))
 
 		return shapes
+
+	@InheritDocString(Axis)
+	def _CreateLine(self, style: DiagramStyle, side: AxisSide, left: float, top: float) -> list[Element2D[float]]:
+		if style._axisLine is None:
+			return []
+
+		end = Point2D(left + self.Length, top) if self.IsHorizontal else Point2D(left, top + self.Length)
+		return [LineSegment2D(Point2D(left, top), end, stroke=style._axisLine)]
 
 	def _CreateLeftAlignedNames(
 		self, style: DiagramStyle, side: AxisSide, left: float, top: float, thickness: float
@@ -2254,7 +2373,8 @@ class DiagramBox(Component):
 
 	def _CreatePlot(self) -> Group2D[float]:
 		"""
-		Create the plot area: its transparent area, the stripes, the grid lines, and the shapes of the caller.
+		Create the plot area: its transparent area, the stripes, the grid lines, the shapes of the caller, and the lines of
+		the axes, which cross each other at zero.
 
 		:returns: A new group.
 		"""
@@ -2275,6 +2395,18 @@ class DiagramBox(Component):
 			plotArea = self._plotArea.Copy()
 			plotArea.Move(self._corner)
 			shapes.append(plotArea)
+
+		lines: list[Element2D[float]] = []
+		# the line of an axis on both sides is drawn once, with the ticks of the upper or left side
+		for axis, side in {axes[side]: side for side in reversed(sides) if side in axes}.items():
+			if (position := axis._CrossingPosition()) is not None:
+				if axis.IsHorizontal:
+					lines += axis._CreateLine(self._style, side, left, top + position)
+				else:
+					lines += axis._CreateLine(self._style, side, left + position, top)
+
+		if len(lines) > 0:
+			shapes.append(Group2D(children=lines, cssClasses=("pytooling-diagram-zero", )))
 
 		return Group2D(children=shapes, cssClasses=("pytooling-diagram-plot", ))
 
