@@ -81,6 +81,10 @@ Every renderer draws a drawing alike:
   :attr:`~pyTooling.Cartesian2D.Render.Renderer.DASH_PATTERN` and
   :attr:`~pyTooling.Cartesian2D.Render.Renderer.DOT_PATTERN` long: a dash and a gap, or a dot and a gap, as multiples of
   the stroke's width.
+* **Patterns** of a :class:`~pyTooling.Cartesian2D.Drawing.PatternFill` have the same angle, distance and place in all
+  renderers: they are fixed to the origin of the drawing (:ref:`STRUCT/Cartesian2D/PatternFill`). The pattern is drawn
+  on its background and below the area's outline. A pattern of a class the renderer doesn't know raises
+  :exc:`TypeError`.
 * **An invisible element** - without a stroke and without a fill - is written anyway, so the drawing's structure
   stays.
 * **Markers of ports** are drawn at the port's position, after their shape or inside their group after its children.
@@ -182,6 +186,48 @@ expects it, and the place of each character is known.
 
 The outline of an acute corner ends in a tip up to 10 times the stroke's width long (``stroke-miterlimit="10"``), as in
 TikZ; a longer tip is cut off.
+
+
+.. _RENDER/Cartesian2D/SVG/Patterns:
+
+Patterns
+========
+
+A :ref:`pattern <STRUCT/Cartesian2D/PatternFill>` is written as ``<pattern>`` into the ``<defs>`` of the image, and the
+areas refer to it by ``fill="url(#...)"``.
+
+.. code-block:: Python
+
+   Rectangle(
+     Point2D(5, 5), Point2D(55, 5), Point2D(55, 25), Point2D(5, 25),
+     fill=HatchFill(RGBAColor(0, 0, 255), background=RGBAColor(255, 255, 0)),
+     parent=canvas
+   )
+
+.. code-block:: XML
+
+   <defs>
+     <pattern id="hatch-45-4-1-0000ff-on-ffff00" width="4" height="4" patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)">
+       <rect width="4" height="4" fill="#ffff00" />
+       <path d="M 0,2 H 4" stroke-width="1" stroke="#0000ff" />
+     </pattern>
+   </defs>
+   <polygon points="5,5 55,5 55,25 5,25" fill="url(#hatch-45-4-1-0000ff-on-ffff00)" />
+
+* Equal patterns are written once. An area in a moved or rotated group needs another ``patternTransform``, so the
+  pattern stays at its place in the drawing. Then the same fill is written once per such place.
+* The identifier is composed of the kind, angle, distance, width and colors of the pattern. So two patterns with the
+  same identifier are equal, also if they are in several images of one HTML page. An ``identifierPrefix`` is put before
+  the identifiers of patterns, too.
+* A group with the identifier of a pattern raises :exc:`~pyTooling.Cartesian2D.DuplicateIdentifierError`.
+* The ``currentColor`` of a pattern is the text color of the image. If a stylesheet sets another color for a group, the
+  pattern keeps the color of the image.
+
+.. attention::
+
+   If several images are embedded inline in one HTML page, and their text colors differ, give each image its own
+   ``identifierPrefix``. Otherwise a pattern with ``currentColor`` has the text color of the first image in all of them.
 
 
 .. _RENDER/Cartesian2D/SVG/Groups:
@@ -306,6 +352,28 @@ color of the LaTeX package ``xcolor``, ``{rgb,255:red,...;green,...;blue,...}``,
 current color: a bare ``draw`` or ``fill``, and no color for a text, so the picture takes the color of the surrounding
 text.
 
+A :ref:`pattern <STRUCT/Cartesian2D/PatternFill>` is written as option ``path picture``: its lines are drawn by a
+``\foreach`` loop, and TikZ cuts them off at the area's border. A row of dots is a line with a ``dash pattern`` and
+round ends. It needs no TikZ library, and the pattern is scaled and rotated together with the picture, e.g. by
+``\resizebox``.
+
+.. code-block:: LaTeX
+
+   \path[path picture={
+     \path[draw=., draw opacity=1, line width=1pt, solid] \foreach \y in {0,...,2} {(0,{2+4*\y}) -- (8,{2+4*\y})};
+   }]
+     (0,0) -- (8,0) -- (8,8) -- (0,8) -- cycle;
+
+.. note::
+
+   TikZ has a library for patterns, ``patterns.meta``, e.g. ``pattern={Lines[angle=45,distance=4pt]}``. The code of an
+   area is shorter with it. The renderer doesn't use it for two reasons:
+
+   * Each document with such a picture has to load the library by ``\usetikzlibrary{patterns.meta}``.
+   * The pattern belongs to the page, not to the picture. If the picture is scaled by ``\resizebox`` or rotated by
+     ``\rotatebox``, the area changes, but the distance and the angle of its lines stay. So a picture scaled to the half
+     has half as many lines.
+
 A text's font family is mapped to a LaTeX font command by the parameter ``fontFamilies``; by default, the generic
 families ``monospace``, ``sans-serif`` and ``serif`` of
 :attr:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer.FONT_FAMILIES` are mapped to ``\ttfamily``, ``\sffamily`` and
@@ -381,6 +449,21 @@ circular segment have no patch of their own: they become a :class:`~matplotlib.p
 annulus becomes a :class:`~matplotlib.patches.Annulus`, an annular sector a :class:`~matplotlib.patches.Wedge` with a
 ``width``. An elliptical sector and segment have no filled patch of their own: they become a
 :class:`~matplotlib.patches.PathPatch` of their outline.
+
+An area with a :ref:`pattern <STRUCT/Cartesian2D/PatternFill>` becomes up to three patches: the background, the lines or
+dots with the area's border as clip path, and the outline.
+
+.. note::
+
+   A patch of matplotlib has a feature for patterns, ``hatch``. The renderer doesn't use it, as it's too limited to give
+   the same picture as the other renderers:
+
+   * The lines have one of four directions, selected by a letter: ``-``, ``/``, ``|`` and ``\``. ``+`` and ``x`` are
+     crossed lines. Another angle isn't possible.
+   * The distance of the lines is no number. Repeating the letter, like ``//`` or ``///``, draws more lines, so the
+     distance can be chosen in steps only.
+   * The size and the distance of dots are selected the same way, by the letters ``.``, ``o`` and ``O``.
+
 Each line of a text is a :class:`~matplotlib.text.Text`, aligned on its baseline; a text's stroke outlines the glyphs
 with a path effect. The artists are placed at their absolute positions, so a group isn't kept as a unit: an
 :class:`~matplotlib.transforms.Affine2D` transform rotates and moves the coordinates of each element's frame, an

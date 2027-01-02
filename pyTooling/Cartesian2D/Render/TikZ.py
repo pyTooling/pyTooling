@@ -60,13 +60,13 @@ from pyTooling.Cartesian2D         import Point2D, BaseVector2D, Offset2D, Eleme
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Port, Label
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
-                                          LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
-                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
-                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
-                                          AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
-                                          Polyline, Text
+                                          StyleMixin, PatternFill, HatchFill, CrossHatchFill, DotFill, LineSegment2D, \
+                                          ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
+                                          CubicBezierSegment2D, Polygon, Triangle, RightTriangle, IsoscelesTriangle, \
+                                          EquilateralTriangle, Trapezium, Parallelogram, Rectangle, Square, Rhombus, \
+                                          Kite, Circle, Ellipse, RegularPolygon, CorneredPolygon, CircularSector, \
+                                          CircularSegment, Annulus, AnnularSector, EllipticalSector, \
+                                          EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer, UnsupportedCharacterWarning
 
 
@@ -90,6 +90,9 @@ class TikZRenderer(Renderer[str, str]):
 	A color is written as an RGB color of the LaTeX package ``xcolor`` with an opacity option, if it is translucent;
 	:class:`CurrentColor <pyTooling.Cartesian2D.Drawing.CurrentColor>` is TikZ's current color, so the picture takes the
 	color of the surrounding text. A font's family is mapped to a LaTeX font command by :attr:`FontFamilies`.
+
+	A pattern (:class:`~pyTooling.Cartesian2D.Drawing.PatternFill`) is drawn as lines by the option ``path
+	picture``, which cuts them off at the area's border. It needs no TikZ library.
 
 	A text's lines are nodes anchored on their baselines. TikZ can't outline the glyphs of a text, so a text with a
 	stroke raises :exc:`ValueError`.
@@ -247,6 +250,7 @@ class TikZRenderer(Renderer[str, str]):
 		:returns:                The ``tikzpicture`` environment as text.
 		:raises EmptyGroupError: If the drawn area is the bounding box of a canvas or group without children.
 		:raises TypeError:       If the drawing holds an element, which isn't drawable.
+		:raises TypeError:       If the drawing holds an area with a pattern of an unknown class.
 		:raises ValueError:      If the drawing holds a text with a stroke.
 		:raises ValueError:      If the drawing holds a text with a font family, which :attr:`FontFamilies` doesn't map.
 		"""
@@ -361,6 +365,75 @@ class TikZRenderer(Renderer[str, str]):
 			options.extend(self._Paint("fill", fill._color))
 
 		return f"[{', '.join(options)}]" if len(options) > 0 else ""
+
+	def _AreaOptions(self, element: StyleMixin) -> str:
+		"""
+		Write the options of a path drawing the stroke and fill of an element, whose area can be filled by a pattern.
+
+		:param element:    The element.
+		:returns:          The options in brackets, or an empty string if there are none.
+		:raises TypeError: If the element is filled by a pattern of an unknown class.
+		"""
+		fill = element._fill
+		if not isinstance(fill, PatternFill):
+			return self._Options(element._stroke, fill)
+
+		options = self._Options(element._stroke, None if fill._background is None else Fill(fill._background))
+		picture = f"path picture={{{self._Pattern(element, fill)}}}"
+		return f"[{picture}]" if options == "" else f"{options[:-1]}, {picture}]"
+
+	def _Pattern(self, element: StyleMixin, fill: PatternFill) -> str:
+		"""
+		Write the path drawing a pattern in an element's area: the lines or dots in its bounding box.
+
+		TikZ draws it between the background and the outline, and cuts it off at the area's border. The pattern inherits the
+		options of the element's path, so it sets its own opacity and dash pattern.
+
+		A row of dots is a line with dashes of no length and round ends, as LaTeX is much slower for a circle per dot.
+
+		:param element:    The element.
+		:param fill:       The pattern.
+		:returns:          The path.
+		:raises TypeError: If the pattern is of an unknown class.
+		"""
+		angle, box, columns, rows = self._PatternGrid(element, fill)
+		number =   self._FormatNumber
+		distance = number(fill._distance)
+		y =        rows[0] if self._yFactor > 0 else -rows[-1]
+		bottom =   box._minY if self._yFactor > 0 else -box._maxY
+		top =      box._maxY if self._yFactor > 0 else -box._minY
+		column =   f"{{{number(columns[0])}+{distance}*\\x}}"
+		row =      f"{{{number(y)}+{distance}*\\y}}"
+		forX =     f"\\foreach \\x in {{0,...,{len(columns) - 1}}}"
+		forY =     f"\\foreach \\y in {{0,...,{len(rows) - 1}}}"
+		if isinstance(fill, DotFill):
+			end =        number(columns[-1] + fill._distance / 4)
+			options =    [
+				f"line width={number(2 * fill._radius)}pt", "line cap=round", f"dash pattern=on 0pt off {distance}pt"
+			]
+			operations = [f"{forY} {{({number(columns[0])},{row}) -- ({end},{row})}}"]
+		elif isinstance(fill, HatchFill):
+			options =    [f"line width={number(fill._lineWidth)}pt", "solid"]
+			operations = [f"{forY} {{({number(box._minX)},{row}) -- ({number(box._maxX)},{row})}}"]
+			if isinstance(fill, CrossHatchFill):
+				operations.append(f"{forX} {{({column},{number(bottom)}) -- ({column},{number(top)})}}")
+		else:
+			ex = TypeError(f"Pattern is not supported by '{self.__class__.__name__}'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+			raise ex
+
+		color = fill._color
+		if isinstance(color, CurrentColor):
+			paint = ["draw=.", "draw opacity=1"]
+		else:
+			paint = self._Paint("draw", color)
+			if len(paint) == 1:
+				paint.append("draw opacity=1")
+
+		if (turn := number(self._yFactor * angle)) != "0":
+			options.append(f"rotate={turn}")
+
+		return f"\\path[{', '.join((*paint, *options))}] {' '.join(operations)};"
 
 	def _SegmentOperation(self, segment: Segment2D) -> str:
 		"""
@@ -512,7 +585,7 @@ class TikZRenderer(Renderer[str, str]):
 		:returns:       The element's line.
 		"""
 		corners = " -- ".join(self._Point(point) for point in polygon._points)
-		yield f"\\path{self._Options(polygon._stroke, polygon._fill)} {corners} -- cycle;"
+		yield f"\\path{self._AreaOptions(polygon)} {corners} -- cycle;"
 
 	def _RenderCorneredPolygon(self, polygon: CorneredPolygon) -> Iterator[str]:
 		"""
@@ -528,7 +601,7 @@ class TikZRenderer(Renderer[str, str]):
 
 		operations.append("-- cycle")
 
-		yield f"\\path{self._Options(polygon._stroke, polygon._fill)} {' '.join(operations)};"
+		yield f"\\path{self._AreaOptions(polygon)} {' '.join(operations)};"
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[str]:
 		"""
@@ -538,7 +611,7 @@ class TikZRenderer(Renderer[str, str]):
 		:returns:      The element's line.
 		"""
 		yield (
-			f"\\path{self._Options(circle._stroke, circle._fill)} {self._Point(circle._center)} "
+			f"\\path{self._AreaOptions(circle)} {self._Point(circle._center)} "
 			f"circle[radius={self._FormatNumber(circle._radius)}];"
 		)
 
@@ -554,7 +627,7 @@ class TikZRenderer(Renderer[str, str]):
 		angle =     number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
 		rotation =  "" if angle == "0" else f", rotate={angle}"
 		yield (
-			f"\\path{self._Options(ellipse._stroke, ellipse._fill)} {self._Point(ellipse._center)} "
+			f"\\path{self._AreaOptions(ellipse)} {self._Point(ellipse._center)} "
 			f"ellipse[x radius={number(ellipse._firstRadius)}, y radius={number(ellipse._secondRadius)}{rotation}];"
 		)
 
@@ -567,7 +640,7 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		number = self._FormatNumber
 		yield (
-			f"\\path{self._Options(sector._stroke, sector._fill)} {self._Point(sector._center)} "
+			f"\\path{self._AreaOptions(sector)} {self._Point(sector._center)} "
 			f"-- {self._Point(sector._ArcPoint(sector._startAngle))} "
 			f"arc[start angle={number(self._yFactor * sector._startAngle)}, "
 			f"delta angle={number(self._yFactor * sector._sweepAngle)}, radius={number(sector._radius)}] -- cycle;"
@@ -582,7 +655,7 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		number = self._FormatNumber
 		yield (
-			f"\\path{self._Options(segment._stroke, segment._fill)} {self._Point(segment._ArcPoint(segment._startAngle))} "
+			f"\\path{self._AreaOptions(segment)} {self._Point(segment._ArcPoint(segment._startAngle))} "
 			f"arc[start angle={number(self._yFactor * segment._startAngle)}, "
 			f"delta angle={number(self._yFactor * segment._sweepAngle)}, radius={number(segment._radius)}] -- cycle;"
 		)
@@ -598,7 +671,7 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		number =  self._FormatNumber
 		center =  self._Point(annulus._center)
-		options = self._Options(annulus._stroke, annulus._fill)
+		options = self._AreaOptions(annulus)
 		yield (
 			f"\\path[even odd rule{'' if options == '' else ', ' + options[1:-1]}] "
 			f"{center} circle[radius={number(annulus._outerRadius)}] {center} circle[radius={number(annulus._innerRadius)}];"
@@ -615,7 +688,7 @@ class TikZRenderer(Renderer[str, str]):
 		endAngle = sector._startAngle + sector._sweepAngle
 		sweep =    number(self._yFactor * sector._sweepAngle)
 		yield (
-			f"\\path{self._Options(sector._stroke, sector._fill)} "
+			f"\\path{self._AreaOptions(sector)} "
 			f"{self._Point(sector._PointAt(sector._outerRadius, sector._startAngle))} "
 			f"arc[start angle={number(self._yFactor * sector._startAngle)}, delta angle={sweep}, "
 			f"radius={number(sector._outerRadius)}] -- {self._Point(sector._PointAt(sector._innerRadius, endAngle))} "
@@ -641,7 +714,7 @@ class TikZRenderer(Renderer[str, str]):
 			sector._sweepAngle
 		)
 		yield (
-			f"\\path{self._Options(sector._stroke, sector._fill)} {self._Point(sector._center)} -- "
+			f"\\path{self._AreaOptions(sector)} {self._Point(sector._center)} -- "
 			f"{self._Point(sector._ArcPoint(sector._startAngle))} {arc} -- cycle;"
 		)
 
@@ -663,7 +736,7 @@ class TikZRenderer(Renderer[str, str]):
 			segment._sweepAngle
 		)
 		yield (
-			f"\\path{self._Options(segment._stroke, segment._fill)} "
+			f"\\path{self._AreaOptions(segment)} "
 			f"{self._Point(segment._ArcPoint(segment._startAngle))} {arc} -- cycle;"
 		)
 
@@ -681,7 +754,7 @@ class TikZRenderer(Renderer[str, str]):
 		if path._closed:
 			operations.append("-- cycle")
 
-		yield f"\\path{self._Options(path._stroke, path._fill)} {' '.join(operations)};"
+		yield f"\\path{self._AreaOptions(path)} {' '.join(operations)};"
 
 	def _RenderText(self, text: Text) -> Iterator[str]:
 		"""

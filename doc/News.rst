@@ -37,6 +37,9 @@ Version 10.x (2026)
      * Parameter ``characters`` of :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` names LaTeX code for a
        character. A control character, which LaTeX doesn't accept, is drawn as an empty box, and reported by an
        :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` (:ref:`RENDER/Cartesian2D/TikZ/Characters`).
+     * :class:`~pyTooling.Cartesian2D.Drawing.HatchFill`, :class:`~pyTooling.Cartesian2D.Drawing.CrossHatchFill` and
+       :class:`~pyTooling.Cartesian2D.Drawing.DotFill` are fills with a pattern of lines or dots, so a reader
+       distinguishes areas without colors. All renderers draw them (:ref:`STRUCT/Cartesian2D/PatternFill`).
 
    * :mod:`pyTooling.Tracing`
 

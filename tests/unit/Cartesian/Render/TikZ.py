@@ -31,7 +31,9 @@
 """
 Unit tests for :mod:`pyTooling.Cartesian2D.Render.TikZ`.
 """
+from math                              import cos, radians, sin
 from pathlib                           import Path
+from re                                import search
 from tempfile                          import TemporaryDirectory
 
 from pyTooling.Cartesian2D             import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
@@ -43,11 +45,12 @@ from pyTooling.Cartesian2D             import Angle, Point2D, Offset2D, Size2D, 
                                               CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups      import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing     import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
-                                              CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
-                                              EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                              Polygon, Rectangle, CorneredPolygon, Circle, Ellipse, CircularSector, \
-                                              CircularSegment, Annulus, AnnularSector, EllipticalSector, \
-                                              EllipticalSegment, Path as DrawablePath, Polyline, Text
+                                              CurrentColor, Stroke, Fill, PatternFill, HatchFill, CrossHatchFill, \
+                                              DotFill, Font, LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
+                                              QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Rectangle, \
+                                              CorneredPolygon, Circle, Ellipse, CircularSector, CircularSegment, \
+                                              Annulus, AnnularSector, EllipticalSector, EllipticalSegment, \
+                                              Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render      import UnsupportedCharacterWarning
 from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
 from pyTooling.Warning                 import WarningCollector
@@ -606,6 +609,107 @@ class Styles(Testcase):
 		line = _Child(Circle(Point2D(0, 0), 1, fill=Fill(CurrentColor())))
 
 		self.assertEqual("\\path[fill] (0,0) circle[radius=1];", line)
+
+
+class WaveFill(PatternFill):
+	"""A pattern no renderer knows."""
+
+
+class Patterns(Testcase):
+	def _Square(self, fill: Fill, direction: YAxisDirection = YAxisDirection.Up) -> str:
+		"""The options of a square from (0,0) to (8,8)."""
+		square = Rectangle(Point2D(0, 0), Point2D(8, 0), Point2D(8, 8), Point2D(0, 8), fill=fill)
+		line =   _Child(square, direction=direction)
+		y =      8 if direction is YAxisDirection.Up else -8
+		end =    f" (0,0) -- (8,0) -- (8,{y}) -- (0,{y}) -- cycle;"
+
+		self.assertStartsWith(line, "\\path[")
+		self.assertEndsWith(line, f"]{end}")
+		return line.removeprefix("\\path[").removesuffix(f"]{end}")
+
+	def test_HatchFill(self) -> None:
+		self.assertEqual(
+			"path picture={\\path[draw={rgb,255:red,0;green,0;blue,255}, draw opacity=1, line width=1pt, solid] "
+			"\\foreach \\y in {0,...,2} {(0,{2+4*\\y}) -- (8,{2+4*\\y})};}",
+			self._Square(HatchFill(RGBAColor(0, 0, 255), angle=0))
+		)
+
+	def test_HatchFill_Angle(self) -> None:
+		"""The lines cover the bounding box on the axes of the pattern."""
+		self.assertEqual(
+			"path picture={\\path[draw={rgb,255:red,0;green,0;blue,255}, draw opacity=0.5, line width=1.5pt, solid, "
+			"rotate=45] "
+			"\\foreach \\y in {0,...,3} {(0,{-6+4*\\y}) -- (11.314,{-6+4*\\y})};}",
+			self._Square(HatchFill(RGBAColor(0, 0, 255, 0.5), lineWidth=1.5))
+		)
+
+	def test_HatchFill_Background(self) -> None:
+		options = self._Square(HatchFill(CurrentColor(), background=RGBAColor(255, 255, 0, 0.5), angle=0))
+
+		self.assertStartsWith(
+			options,
+			"fill={rgb,255:red,255;green,255;blue,0}, fill opacity=0.5, path picture={\\path[draw=., draw opacity=1, line "
+		)
+
+	def test_CrossHatchFill(self) -> None:
+		self.assertEqual(
+			"path picture={\\path[draw=., draw opacity=1, line width=1pt, solid] "
+			"\\foreach \\y in {0,...,2} {(0,{2+4*\\y}) -- (8,{2+4*\\y})} "
+			"\\foreach \\x in {0,...,2} {({2+4*\\x},0) -- ({2+4*\\x},8)};}",
+			self._Square(CrossHatchFill(CurrentColor(), angle=0))
+		)
+
+	def test_DotFill(self) -> None:
+		"""A row of dots is a line with dashes of no length and round ends. It ends behind its last dot."""
+		self.assertEqual(
+			"path picture={\\path[draw=., draw opacity=1, line width=1.5pt, line cap=round, dash pattern=on 0pt off 4pt] "
+			"\\foreach \\y in {0,...,2} {(2,{2+4*\\y}) -- (11,{2+4*\\y})};}",
+			self._Square(DotFill(CurrentColor(), radius=0.75, angle=0))
+		)
+
+	def test_Down(self) -> None:
+		"""The y-coordinates and the angle are negated."""
+		self.assertEqual(
+			"path picture={\\path[draw=., draw opacity=1, line width=1pt, solid, rotate=-45] "
+			"\\foreach \\y in {0,...,3} {(0,{-6+4*\\y}) -- (11.314,{-6+4*\\y})};}",
+			self._Square(HatchFill(CurrentColor()), YAxisDirection.Down)
+		)
+
+	def test_Stroke(self) -> None:
+		"""TikZ draws the outline after the pattern."""
+		line = _Child(Circle(Point2D(0, 0), 1, stroke=BLACK, fill=HatchFill(CurrentColor(), angle=0)))
+
+		self.assertStartsWith(line, "\\path[draw={rgb,255:red,0;green,0;blue,0}, line width=1pt, path picture={")
+
+	def test_Annulus(self) -> None:
+		line = _Child(Annulus(Point2D(0, 0), 1, 2, fill=DotFill(CurrentColor())))
+
+		self.assertStartsWith(line, "\\path[even odd rule, path picture={")
+		self.assertEndsWith(line, "}] (0,0) circle[radius=2] (0,0) circle[radius=1];")
+
+	def test_Frame(self) -> None:
+		"""A pattern is fixed to the origin of the drawing: the offset and the rotation of the group are taken back."""
+		for direction in YAxisDirection:
+			with self.subTest(direction=direction):
+				fill =  HatchFill(CurrentColor(), distance=7, angle=20)
+				group = Group2D(Offset2D(13, 11), (Circle(Point2D(1, 2), 9, fill=fill), ), rotation=65)
+				line =  _Lines(group, direction=direction)[3]
+				match = search(r"solid, rotate=([-.\d]+)\].*\(([-.\d]+),\{([-.\d]+)\+7\*.*--", line)
+				sign =  1 if direction is YAxisDirection.Up else -1
+				angle = radians(sign * float(match[1]) + 65)
+				left =  float(match[2])
+				row =   sign * float(match[3])
+				x =     13 + left * cos(angle) - row * sin(angle)
+				y =     11 + left * sin(angle) + row * cos(angle)
+
+				self.assertAlmostEqual(3.5, (y * cos(radians(20)) - x * sin(radians(20))) % 7, 2)
+
+	def test_Unsupported(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Child(Circle(Point2D(0, 0), 1, fill=WaveFill(RGBAColor(0, 0, 0))))
+
+		self.assertEqual("Pattern is not supported by 'TikZRenderer'.", str(context.exception))
+		self.assertEqual(1, len(context.exception.__notes__))
 
 
 class Rotation(Testcase):
