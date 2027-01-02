@@ -364,6 +364,16 @@ round ends. It needs no TikZ library, and the pattern is scaled and rotated toge
    }]
      (0,0) -- (8,0) -- (8,8) -- (0,8) -- cycle;
 
+.. note::
+
+   TikZ has a library for patterns, ``patterns.meta``, e.g. ``pattern={Lines[angle=45,distance=4pt]}``. The code of an
+   area is shorter with it. The renderer doesn't use it for two reasons:
+
+   * Each document with such a picture has to load the library by ``\usetikzlibrary{patterns.meta}``.
+   * The pattern belongs to the page, not to the picture. If the picture is scaled by ``\resizebox`` or rotated by
+     ``\rotatebox``, the area changes, but the distance and the angle of its lines stay. So a picture scaled to the half
+     has half as many lines.
+
 A text's font family is mapped to a LaTeX font command by the parameter ``fontFamilies``; by default, the generic
 families ``monospace``, ``sans-serif`` and ``serif`` of
 :attr:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer.FONT_FAMILIES` are mapped to ``\ttfamily``, ``\sffamily`` and
@@ -441,8 +451,18 @@ annulus becomes a :class:`~matplotlib.patches.Annulus`, an annular sector a :cla
 :class:`~matplotlib.patches.PathPatch` of their outline.
 
 An area with a :ref:`pattern <STRUCT/Cartesian2D/PatternFill>` becomes up to three patches: the background, the lines or
-dots with the area's border as clip path, and the outline. matplotlib's own ``hatch`` isn't used, because it has fixed
-angles, and its distance can be chosen in steps only.
+dots with the area's border as clip path, and the outline.
+
+.. note::
+
+   A patch of matplotlib has a feature for patterns, ``hatch``. The renderer doesn't use it, as it's too limited to give
+   the same picture as the other renderers:
+
+   * The lines have one of four directions, selected by a letter: ``-``, ``/``, ``|`` and ``\``. ``+`` and ``x`` are
+     crossed lines. Another angle isn't possible.
+   * The distance of the lines is no number. Repeating the letter, like ``//`` or ``///``, draws more lines, so the
+     distance can be chosen in steps only.
+   * The size and the distance of dots are selected the same way, by the letters ``.``, ``o`` and ``O``.
 
 Each line of a text is a :class:`~matplotlib.text.Text`, aligned on its baseline; a text's stroke outlines the glyphs
 with a path effect. The artists are placed at their absolute positions, so a group isn't kept as a unit: an
