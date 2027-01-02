@@ -31,7 +31,8 @@ Version 10.x (2026)
        diagram (:ref:`STRUCT/Cartesian2D/Components/Diagram`). The axis is horizontal or vertical.
      * :class:`~pyTooling.Cartesian2D.Components.Diagram.NumberAxis` is an axis of numbers, vertical or horizontal.
        :meth:`NumberAxis.FromValues() <pyTooling.Cartesian2D.Components.Diagram.NumberAxis.FromValues>` chooses a range,
-       which encloses the values, and begins and ends at a tick (:ref:`STRUCT/Cartesian2D/Components/NumberAxis`).
+       which encloses the values, and begins and ends at a tick. Large and small numbers have a power of ten behind the
+       title (:ref:`STRUCT/Cartesian2D/Components/NumberAxis`).
      * :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis` has a name per category, like the rows or columns
        of a chart, and converts the ID of a category into a coordinate.
      * :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox` draws up to four axes, grid lines, stripes,

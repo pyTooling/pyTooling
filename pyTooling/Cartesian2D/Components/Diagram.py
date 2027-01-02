@@ -1109,27 +1109,32 @@ class NumberAxis(RangeAxis):
 	An axis of numbers, vertical by default.
 
 	The distances of its ticks are 1, 2, 5, 10, 20 and so on. All labels of an axis have the same number of decimals.
-	If the axis reaches one million, or if it's within one thousandth, all labels are written with the same power of ten,
-	like ``0.5e6`` and ``1.0e6``.
+	If the axis reaches one million, or if it's within one thousandth, a power of ten is drawn behind the title, and the
+	labels are written without it: the labels ``0.5`` and ``1.0`` on an axis with the title *size in 10⁶ B*.
 	"""
 
-	_LARGEST:  ClassVar[float] = 1e6   #: Labels are written with a power of ten from this number on.
-	_SMALLEST: ClassVar[float] = 1e-3  #: Labels are written with a power of ten, if the axis is within this number.
-	_DECIMALS: ClassVar[int] =   4     #: Largest number of decimals beside a power of ten.
+	_LARGEST:      ClassVar[float] = 1e6   #: From this number on, the axis has a power of ten.
+	_SMALLEST:     ClassVar[float] = 1e-3  #: If the axis is within this number, it has a power of ten.
+	_PRECISION:    ClassVar[float] = 1e-2  #: Smallest range of an axis with a power of ten, relative to its numbers.
+	_SUPERSCRIPTS: ClassVar[dict[int, str]] = str.maketrans(
+		"-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"
+	)  #: Translation table writing an exponent by superscript characters.
 
-	_unit: Nullable[str]  #: Unit of the numbers, or ``None``.
+	_unit:               Nullable[str]  #: Unit of the numbers, or ``None``.
+	_thousandsSeparator: str            #: Text between the groups of three digits in a label.
 
 	def __init__(
 		self,
-		begin:   float,
-		end:     float,
-		length:  float,
+		begin:              float,
+		end:                float,
+		length:             float,
 		*,
-		title:   Nullable[str] = None,
-		unit:    Nullable[str] = None,
-		side:    AxisSide = AxisSide.Left,
-		hasGrid: bool = True,
-		parent:  Nullable[DiagramBox] = None
+		title:              Nullable[str] = None,
+		unit:               Nullable[str] = None,
+		thousandsSeparator: str = "",
+		side:               AxisSide = AxisSide.Left,
+		hasGrid:            bool = True,
+		parent:             Nullable[DiagramBox] = None
 	) -> None:
 		"""
 		Initializes an axis of numbers from its range and length.
@@ -1140,6 +1145,8 @@ class NumberAxis(RangeAxis):
 		:param title:               Optional, title of the axis. Default: ``None``, no title.
 		:param unit:                Optional, unit of the numbers, which is drawn behind the title. Default: ``None``, no
 		                            unit.
+		:param thousandsSeparator:  Optional, text between the groups of three digits in a label, like a narrow space
+		                            ``"\\u202F"``. Default: ``""``, no separator.
 		:param side:                Optional, sides of the plot area, at which the axis is drawn: one side, or two opposite
 		                            ones. Default: ``AxisSide.Left``.
 		:param hasGrid:             Optional, ``False`` leaves out the grid lines at the primary ticks. Default: ``True``.
@@ -1159,6 +1166,9 @@ class NumberAxis(RangeAxis):
 		:raises ValueError:         If parameter 'title' is empty.
 		:raises TypeError:          If parameter 'unit' is not of type :class:`str`.
 		:raises ValueError:         If parameter 'unit' is empty.
+		:raises ValueError:         If parameter 'thousandsSeparator' is None.
+		:raises TypeError:          If parameter 'thousandsSeparator' is not of type :class:`str`.
+		:raises ValueError:         If parameter 'thousandsSeparator' has a digit, a minus sign or a decimal point.
 		:raises ValueError:         If parameter 'side' is None.
 		:raises TypeError:          If parameter 'side' is not of type :class:`AxisSide`.
 		:raises ValueError:         If parameter 'side' is neither horizontal nor vertical.
@@ -1177,7 +1187,19 @@ class NumberAxis(RangeAxis):
 			elif unit == "":
 				raise ValueError("Parameter 'unit' is empty.")
 
-		self._unit = unit
+		if thousandsSeparator is None:
+			raise ValueError("Parameter 'thousandsSeparator' is None.")
+		elif not isinstance(thousandsSeparator, str):
+			ex = TypeError("Parameter 'thousandsSeparator' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(thousandsSeparator)}'.")
+			raise ex
+		elif any(character in "0123456789-." for character in thousandsSeparator):
+			ex = ValueError("Parameter 'thousandsSeparator' has a digit, a minus sign or a decimal point.")
+			ex.add_note(f"Got value '{thousandsSeparator}'.")
+			raise ex
+
+		self._unit =               unit
+		self._thousandsSeparator = thousandsSeparator
 
 		if parent is not None:
 			parent._AddAxis(self)
@@ -1185,16 +1207,17 @@ class NumberAxis(RangeAxis):
 	@classmethod
 	def FromValues(
 		cls,
-		values:  Iterable[float],
-		length:  float,
+		values:             Iterable[float],
+		length:             float,
 		*,
-		hasZero: bool = True,
-		style:   Nullable[DiagramStyle] = None,
-		title:   Nullable[str] = None,
-		unit:    Nullable[str] = None,
-		side:    AxisSide = AxisSide.Left,
-		hasGrid: bool = True,
-		parent:  Nullable[DiagramBox] = None
+		hasZero:            bool = True,
+		style:              Nullable[DiagramStyle] = None,
+		title:              Nullable[str] = None,
+		unit:               Nullable[str] = None,
+		thousandsSeparator: str = "",
+		side:               AxisSide = AxisSide.Left,
+		hasGrid:            bool = True,
+		parent:             Nullable[DiagramBox] = None
 	) -> Self:
 		"""
 		Create an axis, whose range encloses the values, and begins and ends at a primary tick.
@@ -1209,6 +1232,8 @@ class NumberAxis(RangeAxis):
 		:param title:               Optional, title of the axis. Default: ``None``, no title.
 		:param unit:                Optional, unit of the numbers, which is drawn behind the title. Default: ``None``, no
 		                            unit.
+		:param thousandsSeparator:  Optional, text between the groups of three digits in a label, like a narrow space
+		                            ``"\\u202F"``. Default: ``""``, no separator.
 		:param side:                Optional, sides of the plot area, at which the axis is drawn: one side, or two opposite
 		                            ones. Default: ``AxisSide.Left``.
 		:param hasGrid:             Optional, ``False`` leaves out the grid lines at the primary ticks. Default: ``True``.
@@ -1271,9 +1296,12 @@ class NumberAxis(RangeAxis):
 			begin -= 0 if hasZero else margin
 			end +=   margin
 
-		axis = cls(begin, end, length, side=side)
+		axis = cls(begin, end, length, thousandsSeparator=thousandsSeparator, side=side)
 		axis._RoundRange(DiagramStyle() if style is None else style)
-		return cls(axis._begin, axis._end, length, title=title, unit=unit, side=side, hasGrid=hasGrid, parent=parent)
+		return cls(
+			axis._begin, axis._end, length, title=title, unit=unit, thousandsSeparator=thousandsSeparator, side=side,
+			hasGrid=hasGrid, parent=parent
+		)
 
 	@readonly
 	def Unit(self) -> Nullable[str]:
@@ -1284,9 +1312,42 @@ class NumberAxis(RangeAxis):
 		"""
 		return self._unit
 
+	@readonly
+	def ThousandsSeparator(self) -> str:
+		"""
+		Read-only property to access the text between the groups of three digits in a label (:attr:`_thousandsSeparator`).
+
+		:returns: The separator. It's empty, if there is none.
+		"""
+		return self._thousandsSeparator
+
+	@readonly
+	def Exponent(self) -> int:
+		"""
+		Read-only property to return the exponent of the power of ten, which is drawn behind the title.
+
+		A label multiplied by this power is the value of its tick. An axis with a small range of large numbers has no power,
+		as its labels would need too many decimals.
+
+		:returns: The exponent, a multiple of 3. It's 0, if the axis has no power of ten.
+		"""
+		largest = max(abs(self._begin), abs(self._end))
+		if self._SMALLEST <= largest < self._LARGEST or self._end - self._begin < largest * self._PRECISION:
+			return 0
+
+		return 3 * floor(log10(largest) / 3)
+
 	@InheritDocString(Axis)
 	def _Caption(self) -> Nullable[str]:
-		return self._unit if self._title is None else super()._Caption()
+		unit = self._unit
+		if (exponent := self.Exponent) != 0:
+			power = f"10{str(exponent).translate(self._SUPERSCRIPTS)}"
+			unit =  power if unit is None else f"{power} {unit}"
+
+		if self._title is None or unit is None:
+			return unit if self._title is None else self._title
+
+		return f"{self._title} in {unit}"
 
 	def _RoundRange(self, style: DiagramStyle) -> None:
 		"""
@@ -1308,14 +1369,9 @@ class NumberAxis(RangeAxis):
 
 	@InheritDocString(RangeAxis)
 	def _FormatLabel(self, number: float, digits: int) -> str:
-		largest = max(abs(self._begin), abs(self._end))
-		if not self._SMALLEST <= largest < self._LARGEST:
-			exponent = 3 * floor(log10(largest) / 3)
-			decimals = max(0, digits + exponent)
-			if decimals <= self._DECIMALS:
-				return "0" if number == 0 else f"{Decimal(repr(number)).scaleb(-exponent):.{decimals}f}e{exponent}"
-
-		return f"{number:.{max(0, digits)}f}"
+		exponent = self.Exponent
+		label =    f"{Decimal(repr(number)).scaleb(-exponent):,.{max(0, digits + exponent)}f}"
+		return label.replace(",", self._thousandsSeparator)
 
 
 @export

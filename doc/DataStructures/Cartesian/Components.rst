@@ -635,25 +635,34 @@ The distances of its primary ticks are 1, 2, 5, 10, 20, 50 and so on, or 0.5, 0.
 every 0.2, 0.5, 1, 2, 5, 10 and so on. They follow the same rules as those of a
 :ref:`time axis <STRUCT/Cartesian2D/Components/TimeAxis>`.
 
-All labels of an axis have the same number of decimals. Labels of very large and very small numbers have a power of ten,
-which is the same for all of them:
+All labels of an axis have the same number of decimals. Very large and very small numbers have a power of ten, which is
+drawn once behind the title. Without a title and a unit, the power is drawn alone:
 
 .. list-table::
    :header-rows: 1
-   :widths: 40 60
+   :widths: 30 45 25
 
    * - Range
      - Labels
+     - Title and unit
    * - 0 to 5
      - ``0``, ``1``, ``2``, ``3``, ``4``, ``5``
+     - *size in B*
    * - 0 to 1
      - ``0.0``, ``0.2``, ``0.4``, ``0.6``, ``0.8``, ``1.0``
+     - *size in B*
    * - 0 to 800,000
      - ``0``, ``200000``, ``400000``, ``600000``, ``800000``
+     - *size in B*
    * - reaching 1,000,000
-     - ``0``, ``0.5e6``, ``1.0e6``, ``1.5e6``, ``2.0e6``
+     - ``0.0``, ``0.5``, ``1.0``, ``1.5``, ``2.0``
+     - *size in 10⁶ B*
    * - within 0.001
-     - ``0``, ``5e-6``, ``10e-6``, ``15e-6``, ``20e-6``
+     - ``0``, ``5``, ``10``, ``15``, ``20``
+     - *size in 10⁻⁶ B*
+
+Parameter ``thousandsSeparator`` is a text between the groups of three digits. With a narrow space,
+``thousandsSeparator="\u202F"``, a label is written as ``200 000``.
 
 The caller chooses the range. :meth:`~pyTooling.Cartesian2D.Components.Diagram.NumberAxis.FromValues` chooses it from
 the numbers of the data: it encloses them, and begins and ends at a primary tick. The range encloses zero, unless it's

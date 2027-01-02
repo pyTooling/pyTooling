@@ -471,20 +471,55 @@ class NumberAxes(AxisParameters):
 			(-25,      25,         ["-20", "-10", "0", "10", "20"]),
 			(0,        800000,     ["0", "200000", "400000", "600000", "800000"]),
 			(0.001,    0.002,      ["0.0010", "0.0015", "0.0020"]),
-			(0,        1e6,        ["0", "0.2e6", "0.4e6", "0.6e6", "0.8e6", "1.0e6"]),
-			(0,        2.5e7,      ["0", "5e6", "10e6", "15e6", "20e6", "25e6"]),
-			(-3e9,     0,          ["-3e9", "-2e9", "-1e9", "0"]),
-			(0,        3e15,       ["0", "1e15", "2e15", "3e15"]),
-			(0,        2e-5,       ["0", "5e-6", "10e-6", "15e-6", "20e-6"]),
-			(0,        3e-9,       ["0", "1e-9", "2e-9", "3e-9"]),
-			(0,        3e-15,      ["0", "1e-15", "2e-15", "3e-15"]),
 			(10000000, 10000000.4, ["10000000.0", "10000000.2", "10000000.4"])
 		):
 			with self.subTest(begin=begin, end=end):
 				self.assertEqual(labels, self._Labels(begin, end))
+				self.assertEqual(0, NumberAxis(begin, end, 200).Exponent)
+
+	def test_Exponent(self) -> None:
+		"""Large and small numbers have a power of ten behind the title, and the labels are written without it."""
+		for begin, end, exponent, caption, labels in (
+			(0,    1e6,   6,   "size in 10⁶ B",   ["0.0", "0.2", "0.4", "0.6", "0.8", "1.0"]),
+			(0,    2.5e7, 6,   "size in 10⁶ B",   ["0", "5", "10", "15", "20", "25"]),
+			(-3e9, 0,     9,   "size in 10⁹ B",   ["-3.0", "-2.5", "-2.0", "-1.5", "-1.0", "-0.5", "0.0"]),
+			(0,    3e15,  15,  "size in 10¹⁵ B",  ["0.0", "0.5", "1.0", "1.5", "2.0", "2.5", "3.0"]),
+			(0,    2e-5,  -6,  "size in 10⁻⁶ B",  ["0", "5", "10", "15", "20"]),
+			(0,    3e-9,  -9,  "size in 10⁻⁹ B",  ["0.0", "0.5", "1.0", "1.5", "2.0", "2.5", "3.0"]),
+			(0,    3e-15, -15, "size in 10⁻¹⁵ B", ["0.0", "0.5", "1.0", "1.5", "2.0", "2.5", "3.0"])
+		):
+			with self.subTest(begin=begin, end=end):
+				self.assertEqual(exponent, NumberAxis(begin, end, 200).Exponent)
+				self.assertEqual(caption, NumberAxis(begin, end, 200, title="size", unit="B")._Caption())
+				self.assertEqual(labels, self._Labels(begin, end))
+
+	def test_Exponent_Caption(self) -> None:
+		"""The power of ten is drawn also without a title or unit, as the labels are wrong without it."""
+		self.assertEqual("size in 10⁶", NumberAxis(0, 2e6, 200, title="size")._Caption())
+		self.assertEqual("10⁶ B", NumberAxis(0, 2e6, 200, unit="B")._Caption())
+		self.assertEqual("10⁶", NumberAxis(0, 2e6, 200)._Caption())
+		self.assertIsNone(NumberAxis(0, 2, 200)._Caption())
+
+	def test_ThousandsSeparator(self) -> None:
+		for separator, labels in (
+			("",       ["0", "200000", "400000", "600000", "800000"]),
+			("\u202F", ["0", "200\u202F000", "400\u202F000", "600\u202F000", "800\u202F000"]),
+			(",",      ["0", "200,000", "400,000", "600,000", "800,000"])
+		):
+			with self.subTest(separator=separator):
+				axis = NumberAxis(0, 800000, 250, thousandsSeparator=separator, side=AxisSide.Bottom)
+
+				self.assertEqual(separator, axis.ThousandsSeparator)
+				self.assertEqual(labels, [tick.Label for tick in axis.ComputeTicks(STYLE) if tick.IsPrimary])
+
+		axis = NumberAxis.FromValues((-1234.5, ), 200, thousandsSeparator="'", style=STYLE)
+		self.assertEqual("'", axis.ThousandsSeparator)
+		self.assertIn("-1'000", [tick.Label for tick in axis.ComputeTicks(STYLE)])
 
 	def test_Ticks_Exact(self) -> None:
-		"""Python reads each label as the value of its tick, so neither of them has a rounding error."""
+		"""
+		Python reads each label with the power of ten as the value of its tick, so neither of them has a rounding error.
+		"""
 		for exponent in range(-18, 19):
 			scale = float(f"1e{exponent}")
 			for begin, end in ((0, 1), (0, 2.7), (-3.3, 4.1), (7, 7.3), (-95, -12)):
@@ -495,7 +530,7 @@ class NumberAxes(AxisParameters):
 
 						self.assertGreater(len(ticks), 1)
 						for tick in ticks:
-							self.assertEqual(tick.Value, float(tick.Label))
+							self.assertEqual(tick.Value, float(f"{tick.Label}e{axis.Exponent}"))
 
 	def test_Ticks_Vertical(self) -> None:
 		"""A label needs 10 + 2 * 6 = 22 points, independent of its width."""
@@ -558,11 +593,15 @@ class NumberAxes(AxisParameters):
 				self.assertEqual(message, str(context.exception))
 
 	def test_Parameters(self) -> None:
+		signs = "has a digit, a minus sign or a decimal point."
 		for name, value, error, message in (
-			("begin", None, ValueError, "Parameter 'begin' is None."),
-			("end",   "9",  TypeError,  "Parameter 'end' is not of type 'float' or 'int'."),
-			("unit",  5,    TypeError,  "Parameter 'unit' is not of type 'str'."),
-			("unit",  "",   ValueError, "Parameter 'unit' is empty.")
+			("begin",              None, ValueError, "Parameter 'begin' is None."),
+			("end",                "9",  TypeError,  "Parameter 'end' is not of type 'float' or 'int'."),
+			("unit",               5,    TypeError,  "Parameter 'unit' is not of type 'str'."),
+			("unit",               "",   ValueError, "Parameter 'unit' is empty."),
+			("thousandsSeparator", None, ValueError, "Parameter 'thousandsSeparator' is None."),
+			("thousandsSeparator", 5,    TypeError,  "Parameter 'thousandsSeparator' is not of type 'str'."),
+			("thousandsSeparator", ".",  ValueError, f"Parameter 'thousandsSeparator' {signs}")
 		):
 			with self.subTest(name=name, value=value):
 				with self.assertRaises(error) as context:

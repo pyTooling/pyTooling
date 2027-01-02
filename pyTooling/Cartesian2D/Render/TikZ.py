@@ -128,8 +128,20 @@ class TikZRenderer(Renderer[str, str]):
 		"&":  r"\&",
 		"$":  r"\$",
 		"~":  r"\textasciitilde{}",
-		"^":  r"\textasciicircum{}"
-	})  #: Translation table escaping the special characters of LaTeX.
+		"^":  r"\textasciicircum{}",
+		"\u202F": r"\,",
+		"⁻":  r"\textsuperscript{\textminus}",
+		"⁰":  r"\textsuperscript{0}",
+		"¹":  r"\textsuperscript{1}",
+		"²":  r"\textsuperscript{2}",
+		"³":  r"\textsuperscript{3}",
+		"⁴":  r"\textsuperscript{4}",
+		"⁵":  r"\textsuperscript{5}",
+		"⁶":  r"\textsuperscript{6}",
+		"⁷":  r"\textsuperscript{7}",
+		"⁸":  r"\textsuperscript{8}",
+		"⁹":  r"\textsuperscript{9}"
+	})  #: Translation table for special characters of LaTeX, and for characters missing in its standard fonts.
 	_UNSUPPORTED:        ClassVar[str] = (
 		r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\uD800-\uDFFF]"
 	)  #: Pattern of a character replaced by a box: a control character, or a surrogate.
