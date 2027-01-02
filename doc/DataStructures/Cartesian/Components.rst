@@ -336,10 +336,10 @@ Diagram
 *******
 
 A :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox` draws everything around the data of a chart: axes, grid
-lines, stripes, titles, and a legend. It doesn't know what a bar or a line is: the caller adds its shapes, or a
-:ref:`plot <STRUCT/Cartesian2D/Components/Plot>`, to the group
+lines, stripes, titles, and a legend. The data is drawn by :ref:`plots <STRUCT/Cartesian2D/Components/Plot>`, like bars.
+For everything else, the caller adds its shapes to the group
 :attr:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox.PlotArea`, and places them by the method ``Position`` of the
-axes.
+axes. These shapes are in front of the plots.
 
 A diagram has up to four axes, one per side. It needs a horizontal and a vertical one. The class of an axis says what
 its values are: :ref:`times <STRUCT/Cartesian2D/Components/TimeAxis>`, :ref:`numbers
@@ -795,19 +795,23 @@ So the width of the names is known, before the length of the time axis is chosen
 Plots
 *****
 
-A plot draws data into the plot area of a :ref:`diagram <STRUCT/Cartesian2D/Components/Diagram>`. It's a component of
-its own, derived from :class:`~pyTooling.Cartesian2D.Components.Plot.Plot`, and has two axes: the *key axis* and the
-*value axis*. Its data are series. A :class:`~pyTooling.Cartesian2D.Components.Plot.Series` has a name, a value per key,
-and a style.
+A plot draws data into the plot area of a :ref:`diagram <STRUCT/Cartesian2D/Components/Diagram>`. It's derived from
+:class:`~pyTooling.Cartesian2D.Components.Plot.Plot`, and has two axes of the diagram: the *key axis* and the *value
+axis*. Its data are series. A :class:`~pyTooling.Cartesian2D.Components.Plot.Series` has a name, a value per key, and a
+style.
 
 1. Create the axes, and give them to the diagram.
-2. Create the plot with both axes, and its series.
-3. Draw the plot, and add it to the
-   :attr:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox.PlotArea`: ``box.PlotArea.AddChild(plot.Draw())``.
+2. Create the plot with both axes, and the diagram as parameter ``parent``.
+3. Create the series with the plot as parameter ``parent``.
 
-The size of a plot is the one of the plot area, so it's added without an offset. A plot is drawn with the axes as they
-are at this time, so categories and series are added before. Several plots can share a plot area; the first one is
-behind the others.
+The diagram draws its plots, when it's drawn. Alternatively, plots are created first, and given to the diagram:
+``DiagramBox(axes, plots=(plot, ))``. If an axis of the plot isn't an axis of the diagram, a
+:exc:`~pyTooling.Cartesian2D.Components.Diagram.NotInSameDiagramError` is raised. Several plots can share a plot area;
+the first one is behind the others.
+
+If a value is outside of its axis, drawing the diagram raises an
+:exc:`~pyTooling.Cartesian2D.Components.Diagram.OutOfRangeError`. An axis created by
+:meth:`~pyTooling.Cartesian2D.Components.Diagram.NumberAxis.FromValues` encloses all values.
 
 In an SVG image, each shape of a value has a tooltip with the name of the series, the key and the value.
 
@@ -835,10 +839,9 @@ the top or bottom, and horizontal, if they are on the left or right.
    memory =   NumberAxis(0, 2000, 120, title="memory", unit="MiB")
    box =      DiagramBox((platform, memory), title="Memory of a job")
 
-   plot = BarPlot(platform, memory)
+   plot = BarPlot(platform, memory, parent=box)
    BarSeries("v1.0", {"Linux": 812, "Windows": 1540, "macOS": 977}, Fill(RGBAColor(0, 114, 178)), parent=plot)
    BarSeries("v1.1", {"Linux": 765, "Windows": 1310, "macOS": 980}, Fill(RGBAColor(230, 159, 0)), parent=plot)
-   box.PlotArea.AddChild(plot.Draw())
 
    canvas = Canvas2D(YAxisDirection.Down)
    canvas.AddChild(box.Draw())
@@ -846,10 +849,31 @@ the top or bottom, and horizontal, if they are on the left or right.
 The values of a :class:`~pyTooling.Cartesian2D.Components.Plot.BarSeries` are a dictionary by the ID of the category. A
 category without a value, or with the value ``None``, has no bar.
 
+A single bar can have a color of its own. It's added to the series as a
+:class:`~pyTooling.Cartesian2D.Components.Plot.Bar` with the series as parameter ``parent``. Both forms can be combined:
+
+.. pytooling:canvas::
+   :caption: One bar has a color of its own.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, Category, CategoryAxis, DiagramBox, NumberAxis
+   from pyTooling.Cartesian2D.Components.Plot    import Bar, BarPlot, BarSeries
+
+   names =    (Category(name, categoryID=name) for name in ("Linux", "Windows", "macOS"))
+   platform = CategoryAxis(60, names, side=AxisSide.Bottom)
+   change =   NumberAxis(-10, 15, 120, title="change", unit="%")
+   box =      DiagramBox((platform, change), title="Runtime compared to the last release")
+
+   plot =   BarPlot(platform, change, parent=box)
+   series = BarSeries("v1.1", {"Linux": -4, "macOS": -6}, Fill(RGBAColor(0, 114, 178)), parent=plot)
+   Bar("Windows", 12, fill=Fill(RGBAColor(213, 94, 0)), parent=series)
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
 A bar begins at zero, and grows to the side of its value. If zero isn't on the value axis, the bars begin at the end of
-the axis, and an :class:`~pyTooling.Cartesian2D.Components.Plot.OutOfRangeWarning` is reported to a
-:class:`~pyTooling.Warning.WarningCollector`. A value outside of the axis is reported, too. Its bar is drawn beyond the
-plot area.
+the axis, and a :class:`~pyTooling.Cartesian2D.Components.Plot.TruncatedBarsWarning` is reported to a
+:class:`~pyTooling.Warning.WarningCollector`.
 
 Parameter ``arrangement`` is a :class:`~pyTooling.Cartesian2D.Components.Plot.BarArrangement`. With
 ``BarArrangement.Stacked``, a bar begins at the end of the one before. Positive and negative values are stacked on both
@@ -867,10 +891,9 @@ fill.
    runtime =  TimeAxis(0, 750, 360, title="runtime", side=AxisSide.Bottom)
    box =      DiagramBox((platform, runtime))
 
-   plot = BarPlot(platform, runtime, arrangement=BarArrangement.Stacked)
+   plot = BarPlot(platform, runtime, arrangement=BarArrangement.Stacked, parent=box)
    BarSeries("build", {"Linux": 80,  "Windows": 210, "macOS": 130}, Fill(RGBAColor(0, 114, 178)), parent=plot)
    BarSeries("test",  {"Linux": 202, "Windows": 516, "macOS": 301}, Fill(RGBAColor(0, 158, 115)), parent=plot)
-   box.PlotArea.AddChild(plot.Draw())
 
    canvas = Canvas2D(YAxisDirection.Down)
    canvas.AddChild(box.Draw())

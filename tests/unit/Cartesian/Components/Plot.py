@@ -33,14 +33,15 @@ Unit tests for :mod:`pyTooling.Cartesian2D.Components.Plot`.
 """
 from typing                                   import Any, Iterable
 
-from pyTooling.Cartesian2D                    import AlreadyOwnedError
+from pyTooling.Cartesian2D                    import AlreadyOwnedError, Point2D
 from pyTooling.Cartesian2D.Drawing            import Fill, RGBAColor, Rectangle
 from pyTooling.Cartesian2D.Groups             import Group2D
 from pyTooling.Cartesian2D.Render.SVG         import SVGRenderer
 from pyTooling.Cartesian2D.Components.Diagram import AxisSide, Category, CategoryAxis, CategoryNotFoundError, \
-                                                     DiagramBox, NumberAxis
-from pyTooling.Cartesian2D.Components.Plot    import BarArrangement, BarPlot, BarSeries, OutOfRangeWarning, Plot, \
-                                                     PlotComponent, Series
+                                                     DiagramBox, NotInSameDiagramError, NumberAxis, OutOfRangeError, \
+                                                     PlotElement
+from pyTooling.Cartesian2D.Components.Plot    import Bar, BarArrangement, BarPlot, BarSeries, DuplicateBarError, Plot, \
+                                                     Series, TruncatedBarsWarning
 from pyTooling.MetaClasses                    import AbstractClassError
 from pyTooling.Testing                        import Testcase
 from pyTooling.Warning                        import WarningCollector
@@ -94,7 +95,7 @@ class PlotTestcase(Testcase):
 
 class AbstractClasses(Testcase):
 	def test_Abstract(self) -> None:
-		for cls in (PlotComponent, Plot, Series):
+		for cls in (PlotElement, Plot, Series):
 			with self.subTest(cls=cls):
 				with self.assertRaises(AbstractClassError):
 					_ = cls("a", "b")
@@ -146,6 +147,47 @@ class BarSeriesProperties(PlotTestcase):
 		self.assertEqual(["Got value 'inf' for key 'a'. Use 'None' for a missing value."], context.exception.__notes__)
 
 
+class Bars(PlotTestcase):
+	def test_Properties(self) -> None:
+		series = BarSeries("v1", {"a": 1}, BLUE)
+		first =  Bar("b", 2.5, fill=GREEN, parent=series)
+		second = Bar("c", 3, parent=series)
+
+		self.assertEqual(("b", 2.5, GREEN), (first.CategoryID, first.Value, first.Fill))
+		self.assertIs(series, first.Parent)
+		self.assertIsNone(second.Fill)
+		self.assertEqual((first, second), series.Bars)
+		self.assertEqual({"a": 1, "b": 2.5, "c": 3}, series.Values)
+		self.assertIsNone(Bar("a", 1).Parent)
+
+	def test_Duplicate(self) -> None:
+		"""A category has one value, also if it's a missing one."""
+		series = BarSeries("v1", {"a": 1, "b": None}, BLUE)
+		for categoryID in ("a", "b"):
+			with self.subTest(categoryID=categoryID):
+				with self.assertRaises(DuplicateBarError) as context:
+					_ = Bar(categoryID, 2, parent=series)
+
+				self.assertEqual("Series has a value for this category already.", str(context.exception))
+				self.assertEqual((), series.Bars)
+
+	def test_Parameters(self) -> None:
+		for name, value, error, message in (
+			("categoryID", None,         ValueError, "Parameter 'categoryID' is None."),
+			("categoryID", [],           TypeError,  "Parameter 'categoryID' is not hashable."),
+			("value",      None,         ValueError, "Parameter 'value' is None."),
+			("value",      "1",          TypeError,  "Parameter 'value' is not of type 'float' or 'int'."),
+			("value",      float("nan"), ValueError, "Parameter 'value' isn't finite."),
+			("fill",       "blue",       TypeError,  "Parameter 'fill' is not of type 'Fill'."),
+			("parent",     "v1",         TypeError,  "Parameter 'parent' is not of type 'BarSeries'.")
+		):
+			with self.subTest(name=name, value=value):
+				with self.assertRaises(error) as context:
+					_ = Bar(**{"categoryID": "a", "value": 1, name: value})
+
+				self.assertEqual(message, str(context.exception))
+
+
 class BarPlots(PlotTestcase):
 	def test_Members(self) -> None:
 		self.assertEqual([("SideBySide", 0), ("Stacked", 1)], [(member.name, member.value) for member in BarArrangement])
@@ -170,19 +212,6 @@ class BarPlots(PlotTestcase):
 		self.assertIs(BarArrangement.SideBySide, plot.Arrangement)
 		self.assertEqual(0.7, plot.BarWidth)
 
-	def test_Size(self) -> None:
-		"""It's the size of the plot area, also after a category was added."""
-		keyAxis, valueAxis = self._Axes()
-		plot = BarPlot(keyAxis, valueAxis)
-
-		self.assertEqual((80, 100), (plot.Size.Width, plot.Size.Height))
-
-		Category("C", parent=keyAxis)
-		self.assertEqual((120, 100), (plot.Size.Width, plot.Size.Height))
-
-		size = BarPlot(*self._Axes(isHorizontal=True)).Size
-		self.assertEqual((100, 80), (size.Width, size.Height))
-
 	def test_Parameters(self) -> None:
 		keyAxis, valueAxis = self._Axes()
 		series = "An element of parameter 'series' is"
@@ -199,7 +228,8 @@ class BarPlots(PlotTestcase):
 			("barWidth",    None,       ValueError, "Parameter 'barWidth' is None."),
 			("barWidth",    "1",        TypeError,  "Parameter 'barWidth' is not of type 'float' or 'int'."),
 			("barWidth",    0,          ValueError, "Parameter 'barWidth' isn't greater than 0 and at most 1."),
-			("barWidth",    1.1,        ValueError, "Parameter 'barWidth' isn't greater than 0 and at most 1.")
+			("barWidth",    1.1,        ValueError, "Parameter 'barWidth' isn't greater than 0 and at most 1."),
+			("parent",      "box",      TypeError,  "Parameter 'parent' is not of type 'DiagramBox'.")
 		):
 			with self.subTest(name=name, value=value):
 				with self.assertRaises(error) as context:
@@ -244,16 +274,16 @@ class BarDrawings(PlotTestcase):
 		:returns:            The group of all bars.
 		"""
 		series = [BarSeries(f"v{index}", value, BLUE) for index, value in enumerate(values, start=1)]
-		return BarPlot(*self._Axes(*range, isHorizontal), series, **{"barWidth": 0.5, **arguments}).Draw()
+		plot =   BarPlot(*self._Axes(*range, isHorizontal), series, **{"barWidth": 0.5, **arguments})
+		return Group2D(children=plot._CreateElements())
 
 	def test_Empty(self) -> None:
-		self.assertEqual((), BarPlot(*self._Axes()).Draw().Children)
+		self.assertEqual([], BarPlot(*self._Axes())._CreateElements())
 
 	def test_Vertical(self) -> None:
 		"""A bar is in the middle of its category. Negative values grow downwards from zero."""
 		drawing = self._Draw({"a": 4, "b": -2}, range=(-10, 10))
 
-		self.assertEqual(("pytooling-diagram-bars", ), drawing.CSSClasses)
 		self.assertEqual([(10, 30, 30, 50), (50, 50, 70, 60)], self._Boxes(drawing.Children))
 
 	def test_Horizontal(self) -> None:
@@ -307,27 +337,22 @@ class BarDrawings(PlotTestcase):
 				for value in values:
 					BarSeries(f"size {value}", {"lin": value}, Fill(RGBAColor(0, 114, 178)), parent=plot)
 
-				with WarningCollector() as collector:
-					plot.Draw()
-
 				self.assertEqual(0.3, max(abs(axis.Begin), abs(axis.End)))
-				self.assertEqual([], collector.Warnings)
+				self.assertEqual(2, len(plot._CreateElements()))
 
 	def test_OutOfRange(self) -> None:
-		"""The bar reaches beyond the plot area, and a warning says so."""
-		for values, arguments, message, box in (
-			(({"a": 12}, ),          {},                                      "Value 12", (10, -20, 30, 100)),
-			(({"a": 8}, {"a": 4.5}), {"arrangement": BarArrangement.Stacked}, "Value 12.5", (10, -25, 30, 20))
+		"""The exception names the value, or the sum of stacked values."""
+		for values, arguments, value, series in (
+			(({"a": 12}, ),          {},                                      "12",   "v1"),
+			(({"b": 2, "a": -1}, ),  {},                                      "-1",   "v1"),
+			(({"a": 8}, {"a": 4.5}), {"arrangement": BarArrangement.Stacked}, "12.5", "v2")
 		):
 			with self.subTest(values=values):
-				with WarningCollector() as warnings:
-					drawing = self._Draw(*values, **arguments)
+				with self.assertRaises(OutOfRangeError) as context:
+					_ = self._Draw(*values, **arguments)
 
-				self.assertEqual(1, len(warnings))
-				self.assertIsInstance(warnings[0], OutOfRangeWarning)
-				self.assertEqual(f"{message} is outside of the axis from 0 to 10.", str(warnings[0]))
-				self.assertEqual(float(message.split()[1]), warnings[0].Value)
-				self.assertEqual(box, self._Boxes(drawing.Children)[-1])
+				self.assertEqual(f"Value {value} is outside of the axis from 0 to 10.", str(context.exception))
+				self.assertEqual([f"Got series '{series}' and category with ID 'a'."], context.exception.__notes__)
 
 	def test_NoZero(self) -> None:
 		"""If the axis has no zero, the bars begin at the end of the axis, which is nearer to zero."""
@@ -339,6 +364,7 @@ class BarDrawings(PlotTestcase):
 				with WarningCollector() as warnings:
 					drawing = self._Draw({"a": value}, range=range)
 
+				self.assertIsInstance(warnings[0], TruncatedBarsWarning)
 				self.assertEqual(["Bars don't begin at zero, which is outside of the axis."], [str(w) for w in warnings])
 				self.assertEqual([box], self._Boxes(drawing.Children))
 
@@ -346,21 +372,115 @@ class BarDrawings(PlotTestcase):
 		with self.assertRaises(CategoryNotFoundError):
 			_ = self._Draw({"c": 1})
 
-	def test_Draw_Parameters(self) -> None:
-		"""The group has the identifier, the further classes, and the tooltip of the caller."""
-		drawing = BarPlot(*self._Axes()).Draw(identifier="memory", cssClasses=("wide", ), tooltip="Memory")
+	def test_Bar_Fill(self) -> None:
+		"""A bar with a color of its own is drawn in it, the others in the color of the series."""
+		series = BarSeries("v1", {"a": 4}, BLUE)
+		Bar("b", 6, fill=GREEN, parent=series)
+		bars = BarPlot(*self._Axes(), (series, ), barWidth=0.5)._CreateElements()
 
-		self.assertEqual("memory", drawing.Identifier)
-		self.assertEqual(("pytooling-diagram-bars", "wide"), drawing.CSSClasses)
-		self.assertEqual("Memory", drawing.Tooltip)
+		self.assertEqual([(10, 60, 30, 100), (50, 40, 70, 100)], self._Boxes(bars))
+		self.assertEqual([BLUE, GREEN], [group.Children[0].Fill for group in bars])
 
-	def test_Diagram(self) -> None:
-		"""The drawing is added to the plot area of a diagram without an offset."""
+
+class Diagrams(PlotTestcase):
+	@staticmethod
+	def _Groups(box: DiagramBox) -> list[Group2D]:
+		"""
+		Draw a diagram, and collect the groups in its plot area.
+
+		:param box: The diagram.
+		:returns:   The groups, from back to front.
+		"""
+		plot = [group for group in box.Draw().Children if "pytooling-diagram-plot" in group.CSSClasses][0]
+		return [child for child in plot.Children if isinstance(child, Group2D)]
+
+	def test_Parent(self) -> None:
+		"""A plot is added by parameter 'parent', or given to the diagram."""
+		axes =   self._Axes()
+		box =    DiagramBox(axes)
+		first =  BarPlot(*axes, parent=box)
+		second = BarPlot(*axes, parent=box)
+
+		self.assertEqual((first, second), box.Plots)
+		self.assertIs(box, first.Parent)
+
+		axes = self._Axes()
+		plot = BarPlot(*axes)
+		self.assertIsNone(plot.Parent)
+
+		box = DiagramBox(axes, plots=(plot, ))
+		self.assertEqual((plot, ), box.Plots)
+		self.assertIs(box, plot.Parent)
+
+	def test_Draw(self) -> None:
+		"""The bars are placed in the plot area, behind the shapes of the caller. A plot without bars isn't drawn."""
+		axes = self._Axes()
+		box =  DiagramBox(axes)
+		plot = BarPlot(*axes, barWidth=0.5, parent=box)
+		BarSeries("v1", {"a": 4}, BLUE, parent=plot)
+		BarPlot(*axes, parent=box)
+		box.PlotArea.AddChild(Rectangle(Point2D(0, 0), Point2D(5, 0), Point2D(5, 5), Point2D(0, 5), fill=GREEN))
+
+		bars, shapes = self._Groups(box)
+		x, y, _, _ =   shapes.BoundingBox.ToTuple()
+
+		self.assertEqual(("pytooling-diagram-bars", ), bars.CSSClasses)
+		self.assertEqual((x + 10, y + 60, x + 30, y + 100), bars.BoundingBox.ToTuple())
+
+	def test_Draw_Twice(self) -> None:
+		"""A series, which was added after the diagram was drawn, is in the next drawing."""
+		axes = self._Axes()
+		box =  DiagramBox(axes)
+		plot = BarPlot(*axes, parent=box)
+		self.assertEqual([], self._Groups(box))
+
+		BarSeries("v1", {"a": 4}, BLUE, parent=plot)
+		first =  SVGRenderer(box.Draw()).Render()
+		second = SVGRenderer(box.Draw()).Render()
+
+		self.assertIn('class="pytooling-diagram-bars"', first)
+		self.assertIn("A: 4</title>", first)
+		self.assertEqual(first, second)
+
+	def test_Draw_OutOfRange(self) -> None:
+		axes = self._Axes()
+		box =  DiagramBox(axes, plots=(BarPlot(*axes, (BarSeries("v1", {"a": 11}, BLUE), )), ))
+
+		with self.assertRaises(OutOfRangeError):
+			_ = box.Draw()
+
+	def test_NotInSameDiagram(self) -> None:
+		"""Both axes of a plot have to be axes of the diagram."""
 		keyAxis, valueAxis = self._Axes()
-		box =  DiagramBox((keyAxis, valueAxis))
-		plot = BarPlot(keyAxis, valueAxis, (BarSeries("v1", {"a": 4}, BLUE), ))
-		box.PlotArea.AddChild(plot.Draw())
-		image = SVGRenderer(box.Draw()).Render()
+		box = DiagramBox((keyAxis, valueAxis))
+		for plotAxes, name in (
+			((self._Axes()[0], valueAxis), "keyAxis"),
+			((keyAxis, self._Axes()[1]),   "valueAxis")
+		):
+			with self.subTest(name=name):
+				with self.assertRaises(NotInSameDiagramError) as context:
+					_ = BarPlot(*plotAxes, parent=box)
 
-		self.assertIn('class="pytooling-diagram-bars"', image)
-		self.assertIn("A: 4</title>", image)
+				self.assertEqual(f"Axis '{name}' of the plot isn't an axis of this diagram.", str(context.exception))
+				self.assertEqual((), box.Plots)
+
+	def test_AlreadyOwned(self) -> None:
+		axes = self._Axes()
+		plot = BarPlot(*axes, parent=DiagramBox(axes))
+
+		with self.assertRaises(AlreadyOwnedError) as context:
+			_ = DiagramBox(self._Axes(), plots=(plot, ))
+
+		self.assertEqual("Plot is owned by a diagram already.", str(context.exception))
+
+	def test_Parameters(self) -> None:
+		for value, error, message in (
+			(5,         TypeError,  "Parameter 'plots' is not iterable."),
+			((None, ),  ValueError, "An element of parameter 'plots' is None."),
+			(("bar", ), TypeError,  "An element of parameter 'plots' is not of type 'PlotElement'.")
+		):
+			with self.subTest(value=value):
+				with self.assertRaises(error) as context:
+					_ = DiagramBox(self._Axes(), plots=value)
+
+				self.assertEqual(message, str(context.exception))

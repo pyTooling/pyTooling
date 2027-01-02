@@ -31,9 +31,8 @@
 """
 Plots: the data of a diagram, drawn as bars in its plot area.
 
-A plot is a :class:`~pyTooling.Cartesian2D.Components.Component`, which converts the values of its series into shapes by
-two axes of a diagram. It is drawn and added to the diagram's
-:attr:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox.PlotArea`, so the diagram doesn't know what it shows.
+A plot belongs to a :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox`, which draws it. It converts the
+values of its series into shapes by two axes of the diagram.
 
 .. code-block:: Python
 
@@ -42,9 +41,8 @@ two axes of a diagram. It is drawn and added to the diagram's
    memory =   NumberAxis(0, 1000, 120, title="memory", unit="MiB")
    box =      DiagramBox((platform, memory))
 
-   plot = BarPlot(platform, memory)
+   plot = BarPlot(platform, memory, parent=box)
    BarSeries("v1.0", {"lin": 812, "mac": 977}, Fill(RGBAColor(0, 114, 178)), parent=plot)
-   box.PlotArea.AddChild(plot.Draw())
 
 .. hint::
 
@@ -63,14 +61,15 @@ from typing                                   import ClassVar, Generic, Hashable
                                                      Optional as Nullable, TypeVar
 
 from pyTooling.Decorators                     import InheritDocString, export, readonly
-from pyTooling.MetaClasses                    import ExtendedType, abstractclass, abstractmethod
+from pyTooling.Exceptions                     import DuplicateElementError
+from pyTooling.MetaClasses                    import ExtendedType, abstractclass
 from pyTooling.Common                         import getFullyQualifiedName
 from pyTooling.Warning                        import Warning, WarningCollector
-from pyTooling.Cartesian2D                    import AlreadyOwnedError, Element2D, Offset2D, Point2D, Size2D
+from pyTooling.Cartesian2D                    import AlreadyOwnedError, Cartesian2DError, Element2D
 from pyTooling.Cartesian2D.Groups             import Group2D
 from pyTooling.Cartesian2D.Drawing            import Fill, Rectangle
-from pyTooling.Cartesian2D.Components         import Component
-from pyTooling.Cartesian2D.Components.Diagram import Axis, CategoryAxis, RangeAxis
+from pyTooling.Cartesian2D.Components.Diagram import Axis, CategoryAxis, DiagramBox, OutOfRangeError, PlotElement, \
+                                                     RangeAxis
 
 
 __all__ = ["SeriesType"]
@@ -86,36 +85,22 @@ the class body binds.
 
 
 @export
-class OutOfRangeWarning(Warning):
+class DuplicateBarError(Cartesian2DError, DuplicateElementError):
+	"""The exception is raised when a series gets a bar for a category, for which it has a value already."""
+
+
+@export
+class TruncatedBarsWarning(Warning):
 	"""
-	Warning emitted when a value is drawn outside of its axis, or if the bars can't begin at zero.
+	Warning emitted when the bars of a plot can't begin at zero, as it's outside of the axis.
+
+	Then the lengths of the bars don't have the ratio of their values.
 
 	.. attention::
 
 	   It's a non-critical warning: without a :class:`~pyTooling.Warning.WarningCollector` up the call-hierarchy, it's
-	   dropped silently. The shape is drawn outside of the plot area, so the drawing shows it, too.
+	   dropped silently.
 	"""
-
-	_value: float  #: The value, which is outside of the axis.
-
-	def __init__(self, message: str, /, *, value: float) -> None:
-		"""
-		Initializes the warning with the value.
-
-		:param message: The warning's message.
-		:param value:   The value, which is outside of the axis.
-		"""
-		super().__init__(message)
-		self._value = value
-
-	@readonly
-	def Value(self) -> float:
-		"""
-		Read-only property to access the value, which is outside of the axis (:attr:`_value`).
-
-		:returns: The value.
-		"""
-		return self._value
 
 
 @export
@@ -124,106 +109,6 @@ class BarArrangement(Enum):
 
 	SideBySide = 0  #: The bars are beside each other, and each begins at zero.
 	Stacked =    1  #: A bar begins at the end of the one before. Positive and negative values are stacked separately.
-
-
-@export
-@abstractclass
-class PlotComponent(Component):
-	"""
-	Abstract base-class of a component, which is drawn in the plot area of a diagram.
-
-	It's placed by two axes, a horizontal and a vertical one. Its :attr:`Size` is the one of the plot area, and its upper
-	left corner is the one of the plot area. So the drawing is added to the
-	:attr:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox.PlotArea` without an offset.
-
-	The axes are read, when the component is drawn.
-	"""
-
-	_AXES:      ClassVar[tuple[tuple[str, type[Axis]], ...]]  #: Parameter name and type of both axes.
-	_CSS_CLASS: ClassVar[str]                                 #: CSS class of the drawn group in an SVG image.
-
-	_axis:        Axis  #: Axis of the keys.
-	_crossedAxis: Axis  #: The other axis, which is perpendicular to it.
-
-	def __init__(self, axis: Axis, crossedAxis: Axis) -> None:
-		"""
-		Initializes the axes.
-
-		The messages name both axes as the derived class names them.
-
-		:param axis:        Axis of the keys.
-		:param crossedAxis: The other axis, which is perpendicular to it.
-		:raises ValueError: If parameter 'axis' is None.
-		:raises TypeError:  If parameter 'axis' is not of the needed type of axis.
-		:raises ValueError: If parameter 'crossedAxis' is None.
-		:raises TypeError:  If parameter 'crossedAxis' is not of the needed type of axis.
-		:raises ValueError: If parameter 'crossedAxis' has the same direction as parameter 'axis'.
-		"""
-		super().__init__()
-
-		(axisName, _), (crossedName, _) = self._AXES
-		for (name, axisType), value in zip(self._AXES, (axis, crossedAxis)):
-			if value is None:
-				raise ValueError(f"Parameter '{name}' is None.")
-			elif not isinstance(value, axisType):
-				ex = TypeError(f"Parameter '{name}' is not of type '{axisType.__name__}'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
-				raise ex
-
-		if axis.IsHorizontal == crossedAxis.IsHorizontal:
-			ex = ValueError(f"Parameter '{crossedName}' has the same direction as parameter '{axisName}'.")
-			ex.add_note(f"Got axes at the sides '{axis._side}' and '{crossedAxis._side}'.")
-			raise ex
-
-		self._axis =        axis
-		self._crossedAxis = crossedAxis
-
-	@readonly
-	def Size(self) -> Size2D[float]:
-		"""
-		Read-only property to return the size of the plot area, which follows from the lengths of the axes.
-
-		:returns: A new size.
-		"""
-		self._Arrange()
-
-		return self._size.Copy()
-
-	@InheritDocString(Component)
-	def Draw(
-		self,
-		offset:     Nullable[Offset2D[float]] = None,
-		*,
-		identifier: Nullable[str] = None,
-		cssClasses: Nullable[Iterable[str]] = None,
-		tooltip:    Nullable[str] = None
-	) -> Group2D[float]:
-		if cssClasses is None:
-			cssClasses = (self._CSS_CLASS, )
-		elif isinstance(cssClasses, Iterable) and not isinstance(cssClasses, str):
-			cssClasses = (self._CSS_CLASS, *cssClasses)
-
-		self._size = None
-		return super().Draw(offset, identifier=identifier, cssClasses=cssClasses, tooltip=tooltip)
-
-	@InheritDocString(Component)
-	def _Arrange(self) -> None:
-		width =  self._axis.Length
-		height = self._crossedAxis.Length
-		if not self._axis.IsHorizontal:
-			width, height = height, width
-
-		self._size = Size2D(width, height)
-
-	def _At(self, along: float, across: float) -> Point2D[float]:
-		"""
-		Convert a position into a point of the plot area.
-
-		:param along:  Coordinate on the axis of the keys.
-		:param across: Coordinate on the other axis.
-		:returns:      A new point.
-		"""
-		return Point2D(along, across) if self._axis.IsHorizontal else Point2D(across, along)
 
 
 @export
@@ -332,7 +217,7 @@ class Series(metaclass=ExtendedType, slots=True):
 
 @export
 @abstractclass
-class Plot(PlotComponent, Generic[SeriesType]):
+class Plot(PlotElement, Generic[SeriesType]):
 	"""
 	Abstract base-class of a plot: several series, whose values are drawn by an axis of keys and an axis of values.
 
@@ -344,7 +229,6 @@ class Plot(PlotComponent, Generic[SeriesType]):
 		("valueAxis", RangeAxis)
 	)                                     #: Parameter name and type of both axes.
 	_SERIES_TYPE: ClassVar[type[Series]]  #: Type of the series of this plot.
-	_TOLERANCE:   ClassVar[float] = 1e-9  #: Distance of a value from its axis, which is ignored, relative to the axis.
 
 	_series: list[SeriesType]  #: Series of the plot, from back to front.
 
@@ -352,14 +236,17 @@ class Plot(PlotComponent, Generic[SeriesType]):
 		self,
 		keyAxis:   Axis,
 		valueAxis: RangeAxis,
-		series:    Nullable[Iterable[SeriesType]] = None
+		series:    Nullable[Iterable[SeriesType]] = None,
+		*,
+		parent:    Nullable[DiagramBox] = None
 	) -> None:
 		"""
-		Initializes a plot from its axes and series.
+		Initializes a plot from its axes and series; the derived class registers itself in its parent.
 
 		:param keyAxis:            Axis of the keys.
 		:param valueAxis:          Axis of the values, perpendicular to the other one.
 		:param series:             Optional, series of the plot. Default: ``None``, no series.
+		:param parent:             Optional, the diagram this plot is added to. Default: ``None``, no parent.
 		:raises ValueError:        If parameter 'keyAxis' is None.
 		:raises TypeError:         If parameter 'keyAxis' is not of the needed type of axis.
 		:raises ValueError:        If parameter 'valueAxis' is None.
@@ -370,8 +257,10 @@ class Plot(PlotComponent, Generic[SeriesType]):
 		:raises ValueError:        If an element of parameter 'series' is None.
 		:raises TypeError:         If an element of parameter 'series' is not of the plot's type of series.
 		:raises AlreadyOwnedError: If an element of parameter 'series' belongs to a plot already.
+		:raises TypeError:         If parameter 'parent' is not of type
+		                           :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox`.
 		"""
-		super().__init__(keyAxis, valueAxis)
+		super().__init__(keyAxis, valueAxis, parent=parent)
 
 		if series is not None and not isinstance(series, Iterable):
 			ex = TypeError("Parameter 'series' is not iterable.")
@@ -431,21 +320,6 @@ class Plot(PlotComponent, Generic[SeriesType]):
 		series._parent = self
 		self._series.append(series)
 
-	def _CheckRange(self, value: float) -> None:
-		"""
-		Report a value, which is outside of its axis.
-
-		A sum of values has a rounding error, which isn't reported.
-
-		:param value: The value.
-		"""
-		axis =      self._crossedAxis
-		tolerance = (axis._end - axis._begin) * self._TOLERANCE
-		if not axis._begin - tolerance <= value <= axis._end + tolerance:
-			WarningCollector.Raise(
-				OutOfRangeWarning(f"Value {value} is outside of the axis from {axis._begin} to {axis._end}.", value=value)
-			)
-
 	def _CreateTooltip(self, series: SeriesType, key: Hashable, value: float) -> str:
 		"""
 		Compose the tooltip of a value.
@@ -462,9 +336,14 @@ class Plot(PlotComponent, Generic[SeriesType]):
 
 @export
 class BarSeries(Series):
-	"""The bars of a :class:`BarPlot` in one color: a value per category."""
+	"""
+	The bars of a :class:`BarPlot` in one color: a value per category.
 
-	_fill: _Fill  #: Color of the bars.
+	A single bar can have another color. Then it's added as an object of class :class:`Bar`.
+	"""
+
+	_fill: _Fill                #: Color of the bars.
+	_bars: dict[Hashable, Bar]  #: Bars, which were added as objects, by the ID of their category.
 
 	def __init__(
 		self,
@@ -502,6 +381,7 @@ class BarSeries(Series):
 			raise ex
 
 		self._fill = fill
+		self._bars = {}
 
 		if parent is not None:
 			parent._AddSeries(self)
@@ -514,6 +394,154 @@ class BarSeries(Series):
 		:returns: The color.
 		"""
 		return self._fill
+
+	@readonly
+	def Bars(self) -> tuple[Bar, ...]:
+		"""
+		Read-only property to return the bars, which were added as objects (:attr:`_bars`).
+
+		:returns: A tuple containing the bars, in the order they were added. The values of the bars are in :attr:`Values`,
+		          too.
+		"""
+		return tuple(self._bars.values())
+
+	def _AddBar(self, bar: Bar) -> None:
+		"""
+		Add a bar and its value.
+
+		:param bar:                The bar, which has no parent.
+		:raises DuplicateBarError: If the series has a value for this category already.
+		"""
+		if bar._categoryID in self._values:
+			ex = DuplicateBarError("Series has a value for this category already.")
+			ex.add_note(f"Got series '{self._name}' and category with ID '{bar._categoryID}'.")
+			raise ex
+
+		self._values[bar._categoryID] = bar._value
+		self._bars[bar._categoryID] =   bar
+		bar._parent =                   self
+
+	def _FillOf(self, categoryID: Hashable) -> _Fill:
+		"""
+		Return the color of the bar in a category.
+
+		:param categoryID: ID of the category.
+		:returns:          The color of the bar, if it has one of its own, else the one of the series.
+		"""
+		bar = self._bars.get(categoryID, None)
+		return self._fill if bar is None or bar._fill is None else bar._fill
+
+
+@export
+class Bar(metaclass=ExtendedType, slots=True):
+	"""
+	A single bar of a :class:`BarSeries`, which can have a color of its own.
+
+	So a value can be highlighted.
+
+	A bar belongs to one series, its :attr:`Parent`. It's added to the series by creating it with parameter ``parent``.
+	"""
+
+	_categoryID: Hashable             #: ID of the category.
+	_value:      float                #: Value of the bar.
+	_fill:       Nullable[_Fill]      #: Color of the bar, or ``None`` for the color of the series.
+	_parent:     Nullable[BarSeries]  #: The series this bar belongs to, or ``None``.
+
+	def __init__(
+		self,
+		categoryID: Hashable,
+		value:      float,
+		*,
+		fill:       Nullable[_Fill] = None,
+		parent:     Nullable[BarSeries] = None
+	) -> None:
+		"""
+		Initializes a bar.
+
+		:param categoryID:         ID of the category.
+		:param value:              Value of the bar.
+		:param fill:               Optional, color of the bar. Default: ``None``, the color of the series.
+		:param parent:             Optional, the series this bar is added to. Default: ``None``, no parent.
+		:raises ValueError:        If parameter 'categoryID' is None.
+		:raises TypeError:         If parameter 'categoryID' is not hashable.
+		:raises ValueError:        If parameter 'value' is None.
+		:raises TypeError:         If parameter 'value' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:        If parameter 'value' isn't finite.
+		:raises TypeError:         If parameter 'fill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError:         If parameter 'parent' is not of type :class:`BarSeries`.
+		:raises DuplicateBarError: If parameter 'parent' has a value for this category already.
+		"""
+		if categoryID is None:
+			raise ValueError("Parameter 'categoryID' is None.")
+		elif not isinstance(categoryID, Hashable):
+			ex = TypeError("Parameter 'categoryID' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(categoryID)}'.")
+			raise ex
+
+		if value is None:
+			raise ValueError("Parameter 'value' is None.")
+		elif not isinstance(value, (int, float)):
+			ex = TypeError("Parameter 'value' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
+			raise ex
+		elif not isfinite(value):
+			ex = ValueError("Parameter 'value' isn't finite.")
+			ex.add_note(f"Got value '{value}'.")
+			raise ex
+
+		if fill is not None and not isinstance(fill, Fill):
+			ex = TypeError("Parameter 'fill' is not of type 'Fill'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+			raise ex
+
+		if parent is not None and not isinstance(parent, BarSeries):
+			ex = TypeError("Parameter 'parent' is not of type 'BarSeries'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
+		self._categoryID = categoryID
+		self._value =      value
+		self._fill =       fill
+		self._parent =     None
+
+		if parent is not None:
+			parent._AddBar(self)
+
+	@readonly
+	def CategoryID(self) -> Hashable:
+		"""
+		Read-only property to access the ID of the category (:attr:`_categoryID`).
+
+		:returns: The ID.
+		"""
+		return self._categoryID
+
+	@readonly
+	def Value(self) -> float:
+		"""
+		Read-only property to access the value (:attr:`_value`).
+
+		:returns: The value.
+		"""
+		return self._value
+
+	@readonly
+	def Fill(self) -> Nullable[_Fill]:
+		"""
+		Read-only property to access the color of the bar (:attr:`_fill`).
+
+		:returns: The color, or ``None``, if the bar has the color of the series.
+		"""
+		return self._fill
+
+	@readonly
+	def Parent(self) -> Nullable[BarSeries]:
+		"""
+		Read-only property to access the series this bar belongs to (:attr:`_parent`).
+
+		:returns: The series, or ``None``, if the bar has no parent.
+		"""
+		return self._parent
 
 
 @export
@@ -545,36 +573,41 @@ class BarPlot(Plot[BarSeries]):
 		series:      Nullable[Iterable[BarSeries]] = None,
 		*,
 		arrangement: BarArrangement = BarArrangement.SideBySide,
-		barWidth:    float = 0.7
+		barWidth:    float = 0.7,
+		parent:      Nullable[DiagramBox] = None
 	) -> None:
 		"""
 		Initializes a plot of bars from its axes and series.
 
-		:param keyAxis:            Axis of the categories.
-		:param valueAxis:          Axis of the values, perpendicular to the other one.
-		:param series:             Optional, series of the plot. Default: ``None``, no series.
-		:param arrangement:        Optional, arrangement of the bars of several series. Default:
-		                           ``BarArrangement.SideBySide``.
-		:param barWidth:           Optional, width of all bars of a category, relative to the size of the category. Default:
-		                           ``0.7``.
-		:raises ValueError:        If parameter 'keyAxis' is None.
-		:raises TypeError:         If parameter 'keyAxis' is not of type
-		                           :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis`.
-		:raises ValueError:        If parameter 'valueAxis' is None.
-		:raises TypeError:         If parameter 'valueAxis' is not of type
-		                           :class:`~pyTooling.Cartesian2D.Components.Diagram.RangeAxis`.
-		:raises ValueError:        If parameter 'valueAxis' has the same direction as parameter 'keyAxis'.
-		:raises TypeError:         If parameter 'series' is not iterable.
-		:raises ValueError:        If an element of parameter 'series' is None.
-		:raises TypeError:         If an element of parameter 'series' is not of type :class:`BarSeries`.
-		:raises AlreadyOwnedError: If an element of parameter 'series' belongs to a plot already.
-		:raises ValueError:        If parameter 'arrangement' is None.
-		:raises TypeError:         If parameter 'arrangement' is not of type :class:`BarArrangement`.
-		:raises ValueError:        If parameter 'barWidth' is None.
-		:raises TypeError:         If parameter 'barWidth' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:        If parameter 'barWidth' isn't greater than 0 and at most 1.
+		:param keyAxis:                Axis of the categories.
+		:param valueAxis:              Axis of the values, perpendicular to the other one.
+		:param series:                 Optional, series of the plot. Default: ``None``, no series.
+		:param arrangement:            Optional, arrangement of the bars of several series. Default:
+		                               ``BarArrangement.SideBySide``.
+		:param barWidth:               Optional, width of all bars of a category, relative to the size of the category.
+		                               Default: ``0.7``.
+		:param parent:                 Optional, the diagram this plot is added to. Default: ``None``, no parent.
+		:raises ValueError:            If parameter 'keyAxis' is None.
+		:raises TypeError:             If parameter 'keyAxis' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis`.
+		:raises ValueError:            If parameter 'valueAxis' is None.
+		:raises TypeError:             If parameter 'valueAxis' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Components.Diagram.RangeAxis`.
+		:raises ValueError:            If parameter 'valueAxis' has the same direction as parameter 'keyAxis'.
+		:raises TypeError:             If parameter 'series' is not iterable.
+		:raises ValueError:            If an element of parameter 'series' is None.
+		:raises TypeError:             If an element of parameter 'series' is not of type :class:`BarSeries`.
+		:raises AlreadyOwnedError:     If an element of parameter 'series' belongs to a plot already.
+		:raises ValueError:            If parameter 'arrangement' is None.
+		:raises TypeError:             If parameter 'arrangement' is not of type :class:`BarArrangement`.
+		:raises ValueError:            If parameter 'barWidth' is None.
+		:raises TypeError:             If parameter 'barWidth' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:            If parameter 'barWidth' isn't greater than 0 and at most 1.
+		:raises TypeError:             If parameter 'parent' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox`.
+		:raises NotInSameDiagramError: If an axis isn't an axis of parameter 'parent'.
 		"""
-		super().__init__(keyAxis, valueAxis, series)
+		super().__init__(keyAxis, valueAxis, series, parent=parent)
 
 		if arrangement is None:
 			raise ValueError("Parameter 'arrangement' is None.")
@@ -597,6 +630,9 @@ class BarPlot(Plot[BarSeries]):
 		self._arrangement = arrangement
 		self._barWidth =    barWidth
 
+		if parent is not None:
+			parent._AddPlot(self)
+
 	@readonly
 	def Arrangement(self) -> BarArrangement:
 		"""
@@ -615,7 +651,7 @@ class BarPlot(Plot[BarSeries]):
 		"""
 		return self._barWidth
 
-	@InheritDocString(Component)
+	@InheritDocString(PlotElement)
 	def _CreateElements(self) -> list[Element2D[float]]:
 		if len(self._series) == 0:
 			return []
@@ -624,7 +660,7 @@ class BarPlot(Plot[BarSeries]):
 		base =      min(max(0, valueAxis._begin), valueAxis._end)
 		if base != 0:
 			WarningCollector.Raise(
-				OutOfRangeWarning("Bars don't begin at zero, which is outside of the axis.", value=0),
+				TruncatedBarsWarning("Bars don't begin at zero, which is outside of the axis."),
 				notes=(f"Got an axis from {valueAxis._begin} to {valueAxis._end}.", f"The bars begin at {base}.")
 			)
 
@@ -650,7 +686,11 @@ class BarPlot(Plot[BarSeries]):
 					begin = 0
 					end =   value
 
-				self._CheckRange(end)
+				if not self._IsInRange(valueAxis, end):
+					ex = OutOfRangeError(f"Value {end} is outside of the axis from {valueAxis._begin} to {valueAxis._end}.")
+					ex.add_note(f"Got series '{series._name}' and category with ID '{key}'.")
+					raise ex
+
 				begin = valueAxis.Position(base if begin == 0 else begin)
 				bars.append(self._CreateBar(series, key, value, left, room, begin, valueAxis.Position(end)))
 
@@ -688,7 +728,7 @@ class BarPlot(Plot[BarSeries]):
 			right = left + room - margin
 			shapes.append(Rectangle(
 				self._At(left + margin, begin), self._At(right, begin), self._At(right, end), self._At(left + margin, end),
-				fill=series._fill
+				fill=series._FillOf(key)
 			))
 
 		return Group2D(children=shapes, tooltip=self._CreateTooltip(series, key, value))
