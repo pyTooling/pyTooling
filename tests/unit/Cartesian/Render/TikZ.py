@@ -792,6 +792,14 @@ class Characters(Testcase):
 			with self.subTest(content=ascii(content)):
 				self.assertEqual((content, []), self._Render(content))
 
+	def test_Superscripts(self) -> None:
+		"""LaTeX' standard fonts leave out most superscript characters without an error."""
+		self.assertEqual(
+			(r"10\textsuperscript{\textminus}\textsuperscript{1}\textsuperscript{5} m\textsuperscript{2}", []),
+			self._Render("10⁻¹⁵ m²")
+		)
+		self.assertEqual((r"200\,000", []), self._Render("200\u202F000"))
+
 	def test_ControlCharacter(self) -> None:
 		code, warnings = self._Render("\x1B[31m Python_3")
 

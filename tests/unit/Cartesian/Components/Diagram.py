@@ -41,7 +41,7 @@ from pyTooling.Cartesian2D.Render.SVG           import SVGRenderer
 from pyTooling.Cartesian2D.Components.Diagram   import Axis, AxisLengthError, AxisSide, Category, CategoryAxis, \
                                                        CategoryNotFoundError, DiagramBox, DuplicateAxisError, \
                                                        DuplicateCategoryIDError, EmptyAxisError, MissingAxisError, \
-                                                       Tick, TimeAxis, TimeUnit
+                                                       NumberAxis, Tick, TimeAxis, TimeUnit
 from pyTooling.Cartesian2D.Components.Structure import Compartment, Member, StructureBox
 from pyTooling.Cartesian2D.Components.Style     import DiagramStyle, TextStyle
 from pyTooling.MetaClasses                      import AbstractClassError
@@ -428,6 +428,188 @@ class TimeAxes(AxisParameters):
 				self.assertEqual(message, str(context.exception))
 
 
+class NumberAxes(AxisParameters):
+	@staticmethod
+	def _Labels(begin: float, end: float, length: float = 200, side: AxisSide = AxisSide.Bottom) -> list[str]:
+		"""
+		Compute the labels of an axis.
+
+		:param begin:  Number at the left or lower end.
+		:param end:    Number at the right or upper end.
+		:param length: Optional, length of the axis. Default: ``200``.
+		:param side:   Optional, side of the axis. Default: ``AxisSide.Bottom``.
+		:returns:      The labels.
+		"""
+		return [tick.Label for tick in NumberAxis(begin, end, length, side=side).ComputeTicks(STYLE) if tick.IsPrimary]
+
+	def test_Defaults(self) -> None:
+		axis = NumberAxis(0, 10, 100)
+
+		self.assertEqual((0, 10, 100), (axis.Begin, axis.End, axis.Length))
+		self.assertIs(AxisSide.Left, axis.Side)
+		self.assertIsNone(axis.Title)
+		self.assertIsNone(axis.Unit)
+		self.assertIsNone(axis._Caption())
+
+	def test_Caption(self) -> None:
+		self.assertEqual("memory in MiB", NumberAxis(0, 10, 100, title="memory", unit="MiB")._Caption())
+		self.assertEqual("MiB", NumberAxis(0, 10, 100, unit="MiB")._Caption())
+		self.assertEqual("errors", NumberAxis(0, 10, 100, title="errors")._Caption())
+
+	def test_Position(self) -> None:
+		vertical =   NumberAxis(-20, 60, 200)
+		horizontal = NumberAxis(-20, 60, 200, side=AxisSide.Top)
+
+		self.assertEqual([200, 150, 0], [vertical.Position(value) for value in (-20, 0, 60)])
+		self.assertEqual([0, 50, 200], [horizontal.Position(value) for value in (-20, 0, 60)])
+
+	def test_Labels(self) -> None:
+		for begin, end, labels in (
+			(0,        5,          ["0", "1", "2", "3", "4", "5"]),
+			(0,        1,          ["0.0", "0.2", "0.4", "0.6", "0.8", "1.0"]),
+			(-0.3,     0.3,        ["-0.3", "-0.2", "-0.1", "0.0", "0.1", "0.2", "0.3"]),
+			(-25,      25,         ["-20", "-10", "0", "10", "20"]),
+			(0,        800000,     ["0", "200000", "400000", "600000", "800000"]),
+			(0.001,    0.002,      ["0.0010", "0.0015", "0.0020"]),
+			(10000000, 10000000.4, ["10000000.0", "10000000.2", "10000000.4"])
+		):
+			with self.subTest(begin=begin, end=end):
+				self.assertEqual(labels, self._Labels(begin, end))
+				self.assertEqual(0, NumberAxis(begin, end, 200).Exponent)
+
+	def test_Exponent(self) -> None:
+		"""Large and small numbers have a power of ten behind the title, and the labels are written without it."""
+		for begin, end, exponent, caption, labels in (
+			(0,    1e6,   6,   "size in 10⁶ B",   ["0.0", "0.2", "0.4", "0.6", "0.8", "1.0"]),
+			(0,    2.5e7, 6,   "size in 10⁶ B",   ["0", "5", "10", "15", "20", "25"]),
+			(-3e9, 0,     9,   "size in 10⁹ B",   ["-3.0", "-2.5", "-2.0", "-1.5", "-1.0", "-0.5", "0.0"]),
+			(0,    3e15,  15,  "size in 10¹⁵ B",  ["0.0", "0.5", "1.0", "1.5", "2.0", "2.5", "3.0"]),
+			(0,    2e-5,  -6,  "size in 10⁻⁶ B",  ["0", "5", "10", "15", "20"]),
+			(0,    3e-9,  -9,  "size in 10⁻⁹ B",  ["0.0", "0.5", "1.0", "1.5", "2.0", "2.5", "3.0"]),
+			(0,    3e-15, -15, "size in 10⁻¹⁵ B", ["0.0", "0.5", "1.0", "1.5", "2.0", "2.5", "3.0"])
+		):
+			with self.subTest(begin=begin, end=end):
+				self.assertEqual(exponent, NumberAxis(begin, end, 200).Exponent)
+				self.assertEqual(caption, NumberAxis(begin, end, 200, title="size", unit="B")._Caption())
+				self.assertEqual(labels, self._Labels(begin, end))
+
+	def test_Exponent_Caption(self) -> None:
+		"""The power of ten is drawn also without a title or unit, as the labels are wrong without it."""
+		self.assertEqual("size in 10⁶", NumberAxis(0, 2e6, 200, title="size")._Caption())
+		self.assertEqual("10⁶ B", NumberAxis(0, 2e6, 200, unit="B")._Caption())
+		self.assertEqual("10⁶", NumberAxis(0, 2e6, 200)._Caption())
+		self.assertIsNone(NumberAxis(0, 2, 200)._Caption())
+
+	def test_ThousandsSeparator(self) -> None:
+		for separator, labels in (
+			("",       ["0", "200000", "400000", "600000", "800000"]),
+			("\u202F", ["0", "200\u202F000", "400\u202F000", "600\u202F000", "800\u202F000"]),
+			(",",      ["0", "200,000", "400,000", "600,000", "800,000"])
+		):
+			with self.subTest(separator=separator):
+				axis = NumberAxis(0, 800000, 250, thousandsSeparator=separator, side=AxisSide.Bottom)
+
+				self.assertEqual(separator, axis.ThousandsSeparator)
+				self.assertEqual(labels, [tick.Label for tick in axis.ComputeTicks(STYLE) if tick.IsPrimary])
+
+		axis = NumberAxis.FromValues((-1234.5, ), 200, thousandsSeparator="'", style=STYLE)
+		self.assertEqual("'", axis.ThousandsSeparator)
+		self.assertIn("-1'000", [tick.Label for tick in axis.ComputeTicks(STYLE)])
+
+	def test_Ticks_Exact(self) -> None:
+		"""
+		Python reads each label with the power of ten as the value of its tick, so neither of them has a rounding error.
+		"""
+		for exponent in range(-18, 19):
+			scale = float(f"1e{exponent}")
+			for begin, end in ((0, 1), (0, 2.7), (-3.3, 4.1), (7, 7.3), (-95, -12)):
+				for length in (150, 400, 1000):
+					with self.subTest(exponent=exponent, begin=begin, end=end, length=length):
+						axis =  NumberAxis(begin * scale, end * scale, length)
+						ticks = [tick for tick in axis.ComputeTicks(STYLE) if tick.IsPrimary]
+
+						self.assertGreater(len(ticks), 1)
+						for tick in ticks:
+							self.assertEqual(tick.Value, float(f"{tick.Label}e{axis.Exponent}"))
+
+	def test_Ticks_Vertical(self) -> None:
+		"""A label needs 10 + 2 * 6 = 22 points, independent of its width."""
+		self.assertEqual(["0", "100000", "200000"], self._Labels(0, 200000, 44, AxisSide.Left))
+		self.assertEqual(["0", "200000"], self._Labels(0, 200000, 43, AxisSide.Left))
+
+	def test_Thickness(self) -> None:
+		"""The labels of 4 characters need 20, the ticks 4, and the gap between them 2. A title needs 10 and a padding."""
+		self.assertEqual(26, NumberAxis(0, 2000, 100).ComputeThickness(STYLE))
+		self.assertEqual(42, NumberAxis(0, 2000, 100, title="memory").ComputeThickness(STYLE))
+
+	def test_FromValues(self) -> None:
+		"""The range begins and ends at a tick, and encloses zero by default."""
+		for values, hasZero, begin, end in (
+			((812, 1540, 977), True,  0,   2000),
+			((812, 1540, 977), False, 800, 1600),
+			((-3, 12),         True,  -5,  15),
+			((-3, -12),        True,  -15, 0),
+			((20, 100),        True,  0,   100),
+			((0.1, 0.3),       True,  0,   0.3),
+			((0, ),            True,  0,   0.6),
+			((8, 8),           True,  0,   8),
+			((8, 8),           False, 4,   12),
+			((-8, ),           False, -12, -4)
+		):
+			with self.subTest(values=values, hasZero=hasZero):
+				axis =  NumberAxis.FromValues(values, 100, hasZero=hasZero, style=STYLE)
+				ticks = [tick for tick in axis.ComputeTicks(STYLE) if tick.IsPrimary]
+
+				self.assertEqual((begin, end), (axis.Begin, axis.End))
+				self.assertEqual((begin, end), (ticks[0].Value, ticks[-1].Value))
+
+	def test_FromValues_Properties(self) -> None:
+		box =  DiagramBox()
+		axis = NumberAxis.FromValues(
+			iter((1, 2)), 100, title="size", unit="kB", side=AxisSide.Top, hasGrid=False, parent=box
+		)
+
+		self.assertEqual(("size", "kB"), (axis.Title, axis.Unit))
+		self.assertEqual((AxisSide.Top, False, 100), (axis.Side, axis.HasGrid, axis.Length))
+		self.assertIs(box, axis.Parent)
+		self.assertIs(axis, box.TopAxis)
+
+	def test_FromValues_Parameters(self) -> None:
+		for name, value, error, message in (
+			("values",  None,             ValueError, "Parameter 'values' is None."),
+			("values",  5,                TypeError,  "Parameter 'values' is not iterable."),
+			("values",  (),               ValueError, "Parameter 'values' is empty."),
+			("values",  (1, None),        ValueError, "An element of parameter 'values' is None."),
+			("values",  ("1", ),          TypeError,  "An element of parameter 'values' is not of type 'float' or 'int'."),
+			("values",  (float("nan"), ), ValueError, "An element of parameter 'values' isn't finite."),
+			("hasZero", None,             ValueError, "Parameter 'hasZero' is None."),
+			("hasZero", 1,                TypeError,  "Parameter 'hasZero' is not of type 'bool'."),
+			("style",   "bold",           TypeError,  "Parameter 'style' is not of type 'DiagramStyle'.")
+		):
+			with self.subTest(name=name, value=value):
+				with self.assertRaises(error) as context:
+					_ = NumberAxis.FromValues(**{"values": (1, 2), "length": 100, name: value})
+
+				self.assertEqual(message, str(context.exception))
+
+	def test_Parameters(self) -> None:
+		signs = "has a digit, a minus sign or a decimal point."
+		for name, value, error, message in (
+			("begin",              None, ValueError, "Parameter 'begin' is None."),
+			("end",                "9",  TypeError,  "Parameter 'end' is not of type 'float' or 'int'."),
+			("unit",               5,    TypeError,  "Parameter 'unit' is not of type 'str'."),
+			("unit",               "",   ValueError, "Parameter 'unit' is empty."),
+			("thousandsSeparator", None, ValueError, "Parameter 'thousandsSeparator' is None."),
+			("thousandsSeparator", 5,    TypeError,  "Parameter 'thousandsSeparator' is not of type 'str'."),
+			("thousandsSeparator", ".",  ValueError, f"Parameter 'thousandsSeparator' {signs}")
+		):
+			with self.subTest(name=name, value=value):
+				with self.assertRaises(error) as context:
+					_ = NumberAxis(**{"begin": 0, "end": 10, "length": 100, name: value})
+
+				self.assertEqual(message, str(context.exception))
+
+
 class Categories(Testcase):
 	def test_Defaults(self) -> None:
 		category = Category("Build")
@@ -497,20 +679,16 @@ class CategoryAxes(AxisParameters):
 		self.assertIsNone(axis.Unit)
 
 	def test_Side(self) -> None:
-		for side in (AxisSide.Right, AxisSide.Left | AxisSide.Right):
+		for side in (AxisSide.Right, AxisSide.Left | AxisSide.Right, AxisSide.Top, AxisSide.Top | AxisSide.Bottom):
 			with self.subTest(side=side):
 				self.assertEqual(side, CategoryAxis(20, side=side).Side)
 
-		for side, message in (
-			(AxisSide(0),                  "Parameter 'side' is neither horizontal nor vertical."),
-			(AxisSide.Left | AxisSide.Top, "Parameter 'side' is neither horizontal nor vertical."),
-			(AxisSide.Top,                 "Parameter 'side' isn't a combination of 'AxisSide.Left' and 'AxisSide.Right'.")
-		):
+		for side in (AxisSide(0), AxisSide.Left | AxisSide.Top):
 			with self.subTest(side=side):
 				with self.assertRaises(ValueError) as context:
 					_ = CategoryAxis(20, side=side)
 
-				self.assertEqual(message, str(context.exception))
+				self.assertEqual("Parameter 'side' is neither horizontal nor vertical.", str(context.exception))
 
 	def test_Categories(self) -> None:
 		"""Categories are given to the initializer, or are created with the axis as parent."""
@@ -577,6 +755,25 @@ class CategoryAxes(AxisParameters):
 		self.assertEqual(52, CategoryAxis(20, (Category("Test", style=wide), Category("Build"))).ComputeThickness(STYLE))
 		self.assertEqual(37, CategoryAxis(20, (Category("Build", style=TextStyle()), )).ComputeThickness(STYLE))
 		self.assertEqual(62, CategoryAxis(20, (Category("Build"), ), title="job or run").ComputeThickness(STYLE))
+
+	def test_Thickness_Horizontal(self) -> None:
+		"""The font is 10 high. A name of 5 characters is turned, if the category isn't 25 + 6 wide. A title needs 13."""
+		for size, title, thickness in (
+			(31, None,  22),
+			(31, "job", 35),
+			(30, None,  37),
+			(30, "job", 50)
+		):
+			with self.subTest(size=size, title=title):
+				axis = CategoryAxis(size, (Category("Test"), Category("Build")), title=title, side=AxisSide.Bottom)
+
+				self.assertEqual(thickness, axis.ComputeThickness(STYLE))
+
+	def test_Thickness_Lines(self) -> None:
+		"""A name of two lines is 22 high, if a line is 1.2 times the font."""
+		axis = CategoryAxis(31, (Category("macOS\nIntel"), ), side=AxisSide.Bottom)
+
+		self.assertEqual(34, axis.ComputeThickness(STYLE))
 
 	def test_Thickness_Style(self) -> None:
 		self._CheckStyle(CategoryAxis(20).ComputeThickness)
@@ -696,6 +893,58 @@ class AxisDrawings(Testcase):
 		self.assertEqual("row", build.Identifier)
 		self.assertEqual((36, 80), build.Children[0].Position.ToTuple())
 		self.assertEqual((49, 100), link.Position.ToTuple())
+
+	def test_CategoryAxis_Labels_Horizontal(self) -> None:
+		"""A line, and the names centered below or above it. A nested name is 13 farther away."""
+		for side, line, stripe, buildY, linkY, titleY, anchor in (
+			(AxisSide.Top,    118, (83, 118), 112, 99, 80,  VerticalAnchor.Bottom),
+			(AxisSide.Bottom, 70,  (70, 105), 76,  89, 108, VerticalAnchor.Top)
+		):
+			with self.subTest(side=side):
+				axis = CategoryAxis(40, (Category("Build"), Category("Link", depth=1)), title="job", side=side)
+				area, axisLine, build, link, title = axis._CreateLabels(STYLE, side, 30, 70, axis.ComputeThickness(STYLE))
+
+				self.assertEqual(48, axis.ComputeThickness(STYLE))
+				self.assertEqual(stripe, (area.BoundingBox.MinY, area.BoundingBox.MaxY))
+				self.assertEqual(((30, line), (110, line)), (axisLine.Start.ToTuple(), axisLine.End.ToTuple()))
+				self.assertEqual(((50, buildY), (90, linkY)), (build.Position.ToTuple(), link.Position.ToTuple()))
+				self.assertEqual((70, titleY), title.Position.ToTuple())
+				for text in (build, link, title):
+					self.assertEqual((TextAlignment.Center, anchor, 0), (text.Alignment, text.Anchor, text.Rotation))
+
+	def test_CategoryAxis_Labels_Turned(self) -> None:
+		"""If one name doesn't fit, all are read from bottom to top, and end or begin at the plot area."""
+		for side, y, alignment in (
+			(AxisSide.Top,    101, TextAlignment.Left),
+			(AxisSide.Bottom, 76,  TextAlignment.Right)
+		):
+			with self.subTest(side=side):
+				axis = CategoryAxis(20, (Category("Build"), Category("CI")), side=side)
+				_, _, build, short = axis._CreateLabels(STYLE, side, 30, 70, axis.ComputeThickness(STYLE))
+
+				self.assertEqual(((40, y), (60, y)), (build.Position.ToTuple(), short.Position.ToTuple()))
+				self.assertEqual({(270, alignment)}, {(text.Rotation, text.Alignment) for text in (build, short)})
+
+	def test_CategoryAxis_Identifiers(self) -> None:
+		"""The names of an axis on both sides have different identifiers."""
+		for side, second in (
+			(AxisSide.Left | AxisSide.Right, "row-right"),
+			(AxisSide.Top | AxisSide.Bottom, "row-bottom")
+		):
+			with self.subTest(side=side):
+				axis = CategoryAxis(40, (Category("Build", identifier="row"), ), side=side)
+
+				self.assertEqual(
+					["row", second], [axis._CreateLabels(STYLE, single, 0, 0, 40)[-1].Identifier for single in side]
+				)
+
+	def test_CategoryAxis_Grid_Horizontal(self) -> None:
+		axis = CategoryAxis(20, (Category("Build"), Category("Link"), Category("Test")), side=AxisSide.Bottom)
+
+		self.assertEqual(
+			[(30, 70, 50, 130), (70, 70, 90, 130)],
+			[stripe.BoundingBox.ToTuple() for stripe in axis._CreateGrid(STYLE, 30, 70, 90, 130)]
+		)
 
 	def test_CategoryAxis_Grid(self) -> None:
 		"""Every second category has a stripe, beginning with the first one."""

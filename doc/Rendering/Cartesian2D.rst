@@ -399,6 +399,9 @@ character it doesn't know.
    \directlua{luaotfload.add_fallback("emoji", {"NotoColorEmoji:mode=harf;"})}
    \setsansfont{DejaVu Sans}[RawFeature={fallback=emoji}]
 
+Superscript digits, like in ``10⁶``, are written by ``\textsuperscript``, and a narrow space as ``\,``, as the standard
+fonts of LaTeX don't have them.
+
 Parameter ``characters`` names LaTeX code for a character, which is written instead. It works for any character, e.g.
 for an arrow in a document for pdfLaTeX.
 
