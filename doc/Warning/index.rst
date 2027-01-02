@@ -402,12 +402,13 @@ Python's own warnings let execution continue too, but what happens to a warning 
 :class:`~pyTooling.Warning.WarningCollector` of the current thread, which keeps it in a list, and its handler decides
 per warning whether it is escalated - so the caller of an operation decides.
 
-.. _WARNING/warnings:
+
+.. _WARNING/Competitors/warnings:
 
 warnings
 ========
 
-Source: :mod:`warnings` of Python's standard library.
+Source: :mod:`warnings` of Python's standard library. Python 3.15, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -430,13 +431,17 @@ Source: :mod:`warnings` of Python's standard library.
 * Every library reports through it, the interpreter's deprecations too, and ``-W`` or ``PYTHONWARNINGS`` configure
   it without changing code.
 * The default action shows a warning once per place it is issued from.
+* A :exc:`UserWarning` nobody handles is written to ``STDERR``. :class:`~pyTooling.Warning.Warning` is dropped, if there
+  is no collector.
+* It reports the file and line a warning was issued from, and ``stacklevel`` selects the caller's line instead.
 
-.. _WARNING/logging:
+
+.. _WARNING/Competitors/logging:
 
 logging
 =======
 
-Source: :mod:`logging` of Python's standard library.
+Source: :mod:`logging` of Python's standard library. Python 3.15, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -446,8 +451,12 @@ Source: :mod:`logging` of Python's standard library.
 
 .. rubric:: Standoff
 
-* :func:`logging.captureWarnings` sends the warnings of :mod:`warnings` to the logger ``py.warnings``.
+* Execution continues after a record was written, as after a warning.
+* A record can carry the exception, which caused it (``exc_info``), as a warning can have a cause.
 
 .. rubric:: Advantages
 
 * Destinations, formats and levels of the output are configured once for an application.
+* A record knows its time, file, line, function and thread.
+* :func:`logging.captureWarnings` sends the warnings of :mod:`warnings` to the logger ``py.warnings``, so both are
+  written to the same destinations.

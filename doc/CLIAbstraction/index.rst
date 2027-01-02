@@ -157,12 +157,13 @@ class - :class:`~pyTooling.CLIAbstraction.Flag.ShortFlag`, :class:`~pyTooling.CL
 :class:`~pyTooling.CLIAbstraction.Flag.WindowsFlag`, ... - formats it as ``-v``, ``--value=42`` or ``/v``. The
 arguments are listed in the order they are declared, and the executable's name is chosen per platform.
 
-.. _CLIABS/subprocess:
+
+.. _CLIABS/Competitors/subprocess:
 
 subprocess
 ==========
 
-Source: the standard library's :mod:`subprocess`.
+Source: the standard library's :mod:`subprocess`. Python 3.15, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -175,47 +176,68 @@ Source: the standard library's :mod:`subprocess`.
 
 .. rubric:: Advantages
 
-* No dependency, and every option of :class:`~subprocess.Popen` is available.
+* It has no dependency, and every option of :class:`~subprocess.Popen` is available.
+* It can read ``STDOUT`` and ``STDERR`` separately. :class:`~pyTooling.CLIAbstraction.Executable` merges both.
+* On request, a failing program raises an exception carrying its exit code and output (``check=True``).
 
-.. _CLIABS/plumbum:
+
+.. _CLIABS/Competitors/plumbum:
 
 plumbum
 =======
 
-Source: :gh:`plumbum <tomerfiliba/plumbum>`, on PyPI as `plumbum <https://pypi.org/project/plumbum/>`__.
+Source: :gh:`plumbum <tomerfiliba/plumbum>`, on PyPI as :pypi:`plumbum`. Version 2.0.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * Arguments are bound as strings - ``local["ls"]["-l"]`` - so a flag's syntax is written at every call.
 
+.. rubric:: Standoff
+
+* A program with bound arguments is an object, from which variants with further arguments are derived.
+* The output can be read line by line, while the program is running.
+
 .. rubric:: Advantages
 
-* Pipelines (``|``), redirection (``<``, ``>``), background execution, and commands run on a remote machine over SSH.
-* A toolkit for writing command line applications.
+* It supports pipelines (``|``), redirection (``<``, ``>``), coroutines (``async``), and commands run on a remote
+  machine over SSH.
+* It returns ``STDOUT`` and ``STDERR`` separately, and raises an exception for an unexpected exit code.
+* It's a toolkit for writing command line applications, too.
 
-.. _CLIABS/sh:
+
+.. _CLIABS/Competitors/sh:
 
 sh
 ==
 
-Source: :gh:`sh <amoffat/sh>`, on PyPI as `sh <https://pypi.org/project/sh/>`__.
+Source: :gh:`sh <amoffat/sh>`, on PyPI as :pypi:`sh`. Version 2.4.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * Windows is not supported.
-* Keyword arguments become flags by one rule - one letter ``-o value``, more letters ``--name`` - so a program
-  using another syntax, like ``/flag`` or ``-flag=value``, is called with strings.
+* Keyword arguments become flags by one rule per call - one letter ``-o value``, more letters ``--name=value``. Another
+  prefix or separator (``_long_prefix``, ``_long_sep``) applies to all long flags of the call, so a program mixing
+  ``--name=value`` and ``--name value`` is called with strings.
+
+.. rubric:: Standoff
+
+* A program with preset arguments is an object, from which variants are derived (``bake``).
+* The output can be read line by line, while the program is running.
 
 .. rubric:: Advantages
 
 * A program is called like a function, ``sh.git.commit(m="message")``, without declaring it first.
+* The output of a program can be piped into another one, and a coroutine can wait for a program.
+* A function can be called for each line of ``STDOUT`` or ``STDERR``.
+* Each exit code other than ``0`` raises an exception with the program's output.
 
-.. _CLIABS/invoke:
+
+.. _CLIABS/Competitors/invoke:
 
 invoke
 ======
 
-Source: :gh:`invoke <pyinvoke/invoke>`, on PyPI as `invoke <https://pypi.org/project/invoke/>`__.
+Source: :gh:`invoke <pyinvoke/invoke>`, on PyPI as :pypi:`invoke`. Version 3.0.4, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -224,6 +246,13 @@ Source: :gh:`invoke <pyinvoke/invoke>`, on PyPI as `invoke <https://pypi.org/pro
 .. rubric:: Standoff
 
 * A task runner - tasks with their own command line - more than a program abstraction.
+
+.. rubric:: Advantages
+
+* A command can use what the shell offers, e.g. pipelines, redirection and wildcards.
+* It can answer the prompts of a program: a ``Responder`` watches the output for a pattern and writes the answer.
+* It can run a program in a pseudo-terminal (``pty=True``), so the program behaves as if a user called it.
+* It returns ``STDOUT`` and ``STDERR`` separately, and raises an exception if the program fails.
 
 
 .. _CLIABS/Consumers:

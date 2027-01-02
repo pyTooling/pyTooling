@@ -736,18 +736,19 @@ validates no values. It shapes the class: slots computed from the annotations, i
 singletons, abstract classes, and members a mixin-class expects from its host. The packages below generate methods or
 validate values, and share only parts of that.
 
-.. _META/dataclasses:
+
+.. _META/Competitors/dataclasses:
 
 dataclasses
 ***********
 
-Source: :mod:`dataclasses` of the standard library.
+Source: :mod:`dataclasses` of the standard library. Python 3.15, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * ``@dataclass(slots=True)`` creates the slots of one class. Two slotted dataclasses can't be base-classes of the same
   class (``multiple bases have instance lay-out conflict``), so a slotted mixin-class isn't possible.
-* No singleton, no abstract class, no expected members.
+* It has no singleton, no abstract class, no expected members.
 
 .. rubric:: Standoff
 
@@ -756,53 +757,68 @@ Source: :mod:`dataclasses` of the standard library.
 
 .. rubric:: Advantages
 
-* Generates ``__init__``, ``__repr__``, ``__eq__`` and, on request, ordering, hashing and frozen instances.
-* Part of the standard library.
+* It generates ``__init__``, ``__repr__``, ``__eq__`` and, on request, ordering, hashing and frozen instances.
+* A field can have a factory for its initial value (``default_factory``), so each instance gets a list or dictionary of
+  its own. :class:`~pyTooling.MetaClasses.ExtendedType` assigns the same object to all instances.
+* It's part of the standard library.
 
-.. _META/attrs:
+
+.. _META/Competitors/attrs:
 
 attrs
 *****
 
-Source: :gh:`attrs <python-attrs/attrs>`, on PyPI as `attrs <https://pypi.org/project/attrs/>`__.
+Source: :gh:`attrs <python-attrs/attrs>`, on PyPI as :pypi:`attrs`. Version 26.2.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * ``@attrs.define`` creates slotted classes by default, with the same limit as a dataclass: two slotted base-classes
   conflict, so fields can't be contributed by mixin-classes.
-* No singleton, no abstract class, no expected members.
+* It has no singleton, no abstract class, no expected members.
+
+.. rubric:: Standoff
+
+* The slots are taken from the annotated fields, and a slotted class gets ``__getstate__`` and ``__setstate__``, so its
+  instances can be pickled.
 
 .. rubric:: Advantages
 
-* Generates the methods a dataclass generates, plus validators and converters per field.
-* Adds ``__weakref__`` to the slots by default.
+* It generates the methods a dataclass generates, plus validators and converters per field.
+* A hook can run, when a field is assigned. By default, validators and converters run then, too.
+* A field can have a factory for its initial value.
+* It adds ``__weakref__`` to the slots by default.
 
-.. _META/pydantic:
+
+.. _META/Competitors/pydantic:
 
 pydantic
 ********
 
-Source: :gh:`pydantic <pydantic/pydantic>`, on PyPI as `pydantic <https://pypi.org/project/pydantic/>`__.
+Source: :gh:`pydantic <pydantic/pydantic>`, on PyPI as :pypi:`pydantic`. Version 2.14.4, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* A model keeps its fields in a ``__dict__``, so it isn't a slotted type.
-* Depends on ``pydantic-core``, a compiled extension, and three more packages.
+* A model keeps its fields in a ``__dict__``, so it isn't a slotted type. Only pydantic's variant of a dataclass can
+  have slots, with the limit of a dataclass.
+* It depends on :pypi:`pydantic-core`, a compiled extension, and three more packages.
 
 .. rubric:: Standoff
 
 * A different purpose: validating, converting and serializing data, e.g. from JSON.
+* Several models can be base-classes of the same model and contribute fields, as mixin-classes do here.
 
 .. rubric:: Advantages
 
-* Validates every field's value against its annotation, and creates JSON schemas.
+* It validates every field's value against its annotation, and creates JSON schemas.
+* It generates ``__init__``, ``__repr__`` and ``__eq__``, and can freeze the instances.
 
-.. _META/abc:
+
+.. _META/Competitors/abc:
 
 abc
 ***
 
-Source: :mod:`abc` of the standard library.
+Source: :mod:`abc` of the standard library. Python 3.15, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -819,4 +835,5 @@ Source: :mod:`abc` of the standard library.
 
 .. rubric:: Advantages
 
-* Part of the standard library, and :func:`isinstance` checks against classes registered as virtual subclasses.
+* It's part of the standard library, and :func:`isinstance` checks against classes registered as virtual subclasses.
+* Type checkers know it, and report the instantiation of an abstract class.
