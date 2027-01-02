@@ -338,10 +338,11 @@ lines, stripes, titles, and a legend. It doesn't know what a bar or a line is: t
 :attr:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox.PlotArea`, and places them by the method ``Position`` of the
 axes.
 
-A diagram has up to four axes, one per side. It needs a horizontal one, like a
-:ref:`time axis <STRUCT/Cartesian2D/Components/TimeAxis>`, and a vertical one, like a
-:ref:`category axis <STRUCT/Cartesian2D/Components/CategoryAxis>`. Each axis names its sides, and is given to the
-initializer of the diagram, or is created with the diagram as parameter ``parent``.
+A diagram has up to four axes, one per side. It needs a horizontal and a vertical one. The class of an axis says what
+its values are: :ref:`times <STRUCT/Cartesian2D/Components/TimeAxis>`, :ref:`numbers
+<STRUCT/Cartesian2D/Components/NumberAxis>`, or :ref:`categories <STRUCT/Cartesian2D/Components/CategoryAxis>`. Its
+``side`` says, if it's horizontal or vertical. An axis is given to the initializer of the diagram, or is created with
+the diagram as parameter ``parent``.
 
 .. pytooling:canvas::
    :caption: The areas of a diagram. An axis, the title and the legend are optional, but each direction needs an axis.
@@ -388,8 +389,8 @@ initializer of the diagram, or is created with the diagram as parameter ``parent
 The coordinates of the :attr:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox.PlotArea` begin at its upper left
 corner. The y-axis points down. The sizes of the other areas are computed from their texts.
 
-The title of a category axis is in the corner, like the head of a column. An axis of a range, like a time axis, draws
-its title behind its labels. On a vertical axis, it's read from bottom to top.
+The title of a vertical category axis is in the corner, like the head of a column. Each other axis draws its title
+behind its labels. On a vertical axis, it's read from bottom to top.
 
 .. pytooling:canvas::
    :caption: A schedule of four tasks. The legend is a structure box.
@@ -493,7 +494,7 @@ Each part of the drawing is a group with CSS classes, so a script or a styleshee
      - ``pytooling-diagram``
    * - plot area
      - ``pytooling-diagram-plot``
-   * - names of the categories
+   * - vertical axis
      - ``pytooling-diagram-labels``, and ``pytooling-sticky-left`` or ``pytooling-sticky-right``
    * - horizontal axis
      - ``pytooling-diagram-axis``, and ``pytooling-sticky-top`` or ``pytooling-sticky-bottom``
@@ -507,7 +508,8 @@ The first child of such a group is its background, a group with the class ``pyto
 transparent; a stylesheet can fill it, if the group is moved above the plot area.
 
 A :class:`~pyTooling.Cartesian2D.Components.Diagram.Category` can have an ``identifier``, which is written as ``id`` of
-the group around its name. If the axis is on both sides, the one on the right gets the suffix ``-right``.
+the group around its name. If the axis is on both sides, the one on the right gets the suffix ``-right``, and the one
+below the plot area gets ``-bottom``.
 
 
 .. _STRUCT/Cartesian2D/Components/TimeAxis:
@@ -620,6 +622,66 @@ is drawn as *runtime in min*. The values of the ticks are still in seconds.
    canvas.AddChild(box.Draw())
 
 
+.. _STRUCT/Cartesian2D/Components/NumberAxis:
+
+Number Axis
+===========
+
+A :class:`~pyTooling.Cartesian2D.Components.Diagram.NumberAxis` has a range of numbers and a length. By default, it's on
+the left of the plot area. It begins at its lower end, so a larger number is higher. With ``side=AxisSide.Top`` or
+``AxisSide.Bottom``, it's horizontal and begins at its left end.
+
+The distances of its primary ticks are 1, 2, 5, 10, 20, 50 and so on, or 0.5, 0.2, 0.1 and so on. Secondary ticks are
+every 0.2, 0.5, 1, 2, 5, 10 and so on. They follow the same rules as those of a
+:ref:`time axis <STRUCT/Cartesian2D/Components/TimeAxis>`.
+
+All labels of an axis have the same number of decimals. Labels of very large and very small numbers have a power of ten,
+which is the same for all of them:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Range
+     - Labels
+   * - 0 to 5
+     - ``0``, ``1``, ``2``, ``3``, ``4``, ``5``
+   * - 0 to 1
+     - ``0.0``, ``0.2``, ``0.4``, ``0.6``, ``0.8``, ``1.0``
+   * - 0 to 800,000
+     - ``0``, ``200000``, ``400000``, ``600000``, ``800000``
+   * - reaching 1,000,000
+     - ``0``, ``0.5e6``, ``1.0e6``, ``1.5e6``, ``2.0e6``
+   * - within 0.001
+     - ``0``, ``5e-6``, ``10e-6``, ``15e-6``, ``20e-6``
+
+The caller chooses the range. :meth:`~pyTooling.Cartesian2D.Components.Diagram.NumberAxis.FromValues` chooses it from
+the numbers of the data: it encloses them, and begins and ends at a primary tick. The range encloses zero, unless it's
+called with ``hasZero=False``.
+
+.. pytooling:canvas::
+   :caption: Columns: a category axis below the plot area, and a number axis, whose range fits the values.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, Category, CategoryAxis, DiagramBox, NumberAxis
+
+   values =   {"Linux": 812, "Windows": 1540, "macOS": 977}
+   platform = CategoryAxis(60, title="platform", side=AxisSide.Bottom)
+   memory =   NumberAxis.FromValues(values.values(), 120, title="memory", unit="MiB")
+   box =      DiagramBox((platform, memory), title="Memory of a job")
+   zero =     memory.Position(0)
+   for name, value in values.items():
+     Category(name, categoryID=name, parent=platform)
+     x = platform.Position(name)
+     LineSegment2D(
+       Point2D(x, zero), Point2D(x, memory.Position(value)), stroke=Stroke(30, RGBAColor(0, 114, 178)),
+       parent=box.PlotArea
+     )
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+
 .. _STRUCT/Cartesian2D/Components/CategoryAxis:
 
 Category Axis
@@ -628,6 +690,10 @@ Category Axis
 A :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis` has categories from top to bottom, like the rows of a
 chart. All categories have the same height. The axis is drawn on the left of the plot area, on the right, or on both
 sides: ``side=AxisSide.Left | AxisSide.Right``.
+
+With ``side=AxisSide.Bottom``, ``AxisSide.Top`` or both, the categories are columns from left to right, and have the
+same width. The names are centered. If one name is wider than its column, all names are turned, and read from bottom to
+top. For long names, a vertical axis is easier to read.
 
 The items on the axis are its categories. A :class:`~pyTooling.Cartesian2D.Components.Diagram.Category` has a name,
 which is indented by its depth, and an optional :class:`~pyTooling.Cartesian2D.Components.Style.TextStyle`. It's given

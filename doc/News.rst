@@ -29,8 +29,11 @@ Version 10.x (2026)
        chooses primary and secondary ticks, which are round in hours, minutes, seconds, or in a given unit. A
        :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle` has the fonts, colors, lines and distances of a
        diagram (:ref:`STRUCT/Cartesian2D/Components/Diagram`). The axis is horizontal or vertical.
-     * :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis` has a name per category, like the rows of a
-       chart, and converts the ID of a category into a coordinate.
+     * :class:`~pyTooling.Cartesian2D.Components.Diagram.NumberAxis` is an axis of numbers, vertical or horizontal.
+       :meth:`NumberAxis.FromValues() <pyTooling.Cartesian2D.Components.Diagram.NumberAxis.FromValues>` chooses a range,
+       which encloses the values, and begins and ends at a tick (:ref:`STRUCT/Cartesian2D/Components/NumberAxis`).
+     * :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis` has a name per category, like the rows or columns
+       of a chart, and converts the ID of a category into a coordinate.
      * :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox` draws up to four axes, grid lines, stripes,
        titles and a legend around a plot area, in which the caller draws the data. Its parts have CSS classes in an SVG
        image.

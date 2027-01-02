@@ -32,8 +32,9 @@
 A diagram: axes with ticks and labels, grid lines, titles and a legend around an empty plot area.
 
 A :class:`DiagramBox` draws everything around the data, but doesn't know the data: the caller draws its shapes in the
-plot area. An :class:`Axis` converts a value into a coordinate of the plot area. A :class:`TimeAxis` chooses its
-ticks, and a :class:`CategoryAxis` has a name per category.
+plot area. An :class:`Axis` converts a value into a coordinate of the plot area. A :class:`TimeAxis` and a
+:class:`NumberAxis` choose their ticks, and a :class:`CategoryAxis` has a name per category. Each of them can be
+horizontal or vertical.
 
 .. code-block:: Python
 
@@ -62,6 +63,7 @@ ticks, and a :class:`CategoryAxis` has a name per category.
 """
 from __future__                             import annotations
 
+from decimal                                import Decimal
 from enum                                   import Enum, Flag
 from math                                   import ceil, floor, isclose, isfinite, log10
 from typing                                 import ClassVar, Generator, Hashable, Iterable, Optional as Nullable, Self
@@ -553,7 +555,7 @@ class Axis(metaclass=ExtendedType, slots=True):
 @abstractclass
 class RangeAxis(Axis):
 	"""
-	Abstract base-class of an axis of numbers between a begin and an end, like a :class:`TimeAxis`.
+	Abstract base-class of an axis of numbers between a begin and an end, like a :class:`TimeAxis` or :class:`NumberAxis`.
 
 	A horizontal axis begins at its left end, and a vertical one at its lower end.
 
@@ -1102,9 +1104,224 @@ class TimeAxis(RangeAxis):
 
 
 @export
+class NumberAxis(RangeAxis):
+	"""
+	An axis of numbers, vertical by default.
+
+	The distances of its ticks are 1, 2, 5, 10, 20 and so on. All labels of an axis have the same number of decimals.
+	If the axis reaches one million, or if it's within one thousandth, all labels are written with the same power of ten,
+	like ``0.5e6`` and ``1.0e6``.
+	"""
+
+	_LARGEST:  ClassVar[float] = 1e6   #: Labels are written with a power of ten from this number on.
+	_SMALLEST: ClassVar[float] = 1e-3  #: Labels are written with a power of ten, if the axis is within this number.
+	_DECIMALS: ClassVar[int] =   4     #: Largest number of decimals beside a power of ten.
+
+	_unit: Nullable[str]  #: Unit of the numbers, or ``None``.
+
+	def __init__(
+		self,
+		begin:   float,
+		end:     float,
+		length:  float,
+		*,
+		title:   Nullable[str] = None,
+		unit:    Nullable[str] = None,
+		side:    AxisSide = AxisSide.Left,
+		hasGrid: bool = True,
+		parent:  Nullable[DiagramBox] = None
+	) -> None:
+		"""
+		Initializes an axis of numbers from its range and length.
+
+		:param begin:               Number at the left or lower end.
+		:param end:                 Number at the right or upper end.
+		:param length:              Length of the axis, which is the width or height of the plot area.
+		:param title:               Optional, title of the axis. Default: ``None``, no title.
+		:param unit:                Optional, unit of the numbers, which is drawn behind the title. Default: ``None``, no
+		                            unit.
+		:param side:                Optional, sides of the plot area, at which the axis is drawn: one side, or two opposite
+		                            ones. Default: ``AxisSide.Left``.
+		:param hasGrid:             Optional, ``False`` leaves out the grid lines at the primary ticks. Default: ``True``.
+		:param parent:              Optional, the diagram this axis is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'begin' is None.
+		:raises TypeError:          If parameter 'begin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'begin' isn't finite.
+		:raises ValueError:         If parameter 'end' is None.
+		:raises TypeError:          If parameter 'end' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'end' isn't finite.
+		:raises ValueError:         If parameter 'end' isn't greater than parameter 'begin'.
+		:raises ValueError:         If parameter 'length' is None.
+		:raises TypeError:          If parameter 'length' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'length' isn't finite.
+		:raises ValueError:         If parameter 'length' isn't positive.
+		:raises TypeError:          If parameter 'title' is not of type :class:`str`.
+		:raises ValueError:         If parameter 'title' is empty.
+		:raises TypeError:          If parameter 'unit' is not of type :class:`str`.
+		:raises ValueError:         If parameter 'unit' is empty.
+		:raises ValueError:         If parameter 'side' is None.
+		:raises TypeError:          If parameter 'side' is not of type :class:`AxisSide`.
+		:raises ValueError:         If parameter 'side' is neither horizontal nor vertical.
+		:raises ValueError:         If parameter 'hasGrid' is None.
+		:raises TypeError:          If parameter 'hasGrid' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`DiagramBox`.
+		:raises DuplicateAxisError: If parameter 'parent' has an axis at one of the sides already.
+		"""
+		super().__init__(begin, end, length, side, title, hasGrid=hasGrid, parent=parent)
+
+		if unit is not None:
+			if not isinstance(unit, str):
+				ex = TypeError("Parameter 'unit' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(unit)}'.")
+				raise ex
+			elif unit == "":
+				raise ValueError("Parameter 'unit' is empty.")
+
+		self._unit = unit
+
+		if parent is not None:
+			parent._AddAxis(self)
+
+	@classmethod
+	def FromValues(
+		cls,
+		values:  Iterable[float],
+		length:  float,
+		*,
+		hasZero: bool = True,
+		style:   Nullable[DiagramStyle] = None,
+		title:   Nullable[str] = None,
+		unit:    Nullable[str] = None,
+		side:    AxisSide = AxisSide.Left,
+		hasGrid: bool = True,
+		parent:  Nullable[DiagramBox] = None
+	) -> Self:
+		"""
+		Create an axis, whose range encloses the values, and begins and ends at a primary tick.
+
+		If all values are equal, and zero isn't enclosed, the range reaches the half of the value to both sides.
+
+		:param values:              The numbers, which are drawn in the diagram.
+		:param length:              Length of the axis, which is the width or height of the plot area.
+		:param hasZero:             Optional, if ``True``, the range encloses zero, as needed for bars. Default: ``True``.
+		:param style:               Optional, style of the diagram, whose fonts decide about the distance of the ticks.
+		                            Default: ``None``, the default style.
+		:param title:               Optional, title of the axis. Default: ``None``, no title.
+		:param unit:                Optional, unit of the numbers, which is drawn behind the title. Default: ``None``, no
+		                            unit.
+		:param side:                Optional, sides of the plot area, at which the axis is drawn: one side, or two opposite
+		                            ones. Default: ``AxisSide.Left``.
+		:param hasGrid:             Optional, ``False`` leaves out the grid lines at the primary ticks. Default: ``True``.
+		:param parent:              Optional, the diagram this axis is added to. Default: ``None``, no parent.
+		:returns:                   A new axis.
+		:raises ValueError:         If parameter 'values' is None.
+		:raises TypeError:          If parameter 'values' is not iterable.
+		:raises ValueError:         If parameter 'values' is empty.
+		:raises ValueError:         If an element of parameter 'values' is None.
+		:raises TypeError:          If an element of parameter 'values' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If an element of parameter 'values' isn't finite.
+		:raises ValueError:         If parameter 'hasZero' is None.
+		:raises TypeError:          If parameter 'hasZero' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'style' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
+		:raises DuplicateAxisError: If parameter 'parent' has an axis at one of the sides already.
+		"""
+		if values is None:
+			raise ValueError("Parameter 'values' is None.")
+		elif not isinstance(values, Iterable):
+			ex = TypeError("Parameter 'values' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(values)}'.")
+			raise ex
+
+		numbers = list(values)
+		if len(numbers) == 0:
+			raise ValueError("Parameter 'values' is empty.")
+
+		for number in numbers:
+			if number is None:
+				raise ValueError("An element of parameter 'values' is None.")
+			elif not isinstance(number, (int, float)):
+				ex = TypeError("An element of parameter 'values' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(number)}'.")
+				raise ex
+			elif not isfinite(number):
+				ex = ValueError("An element of parameter 'values' isn't finite.")
+				ex.add_note(f"Got value '{number}'.")
+				raise ex
+
+		if hasZero is None:
+			raise ValueError("Parameter 'hasZero' is None.")
+		elif not isinstance(hasZero, bool):
+			ex = TypeError("Parameter 'hasZero' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(hasZero)}'.")
+			raise ex
+
+		if style is not None and not isinstance(style, DiagramStyle):
+			ex = TypeError("Parameter 'style' is not of type 'DiagramStyle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
+			raise ex
+
+		if hasZero:
+			numbers.append(0)
+
+		begin = min(numbers)
+		end =   max(numbers)
+		if begin == end:
+			margin = 0.5 if begin == 0 else abs(begin) / 2
+			begin -= 0 if hasZero else margin
+			end +=   margin
+
+		axis = cls(begin, end, length, side=side)
+		axis._RoundRange(DiagramStyle() if style is None else style)
+		return cls(axis._begin, axis._end, length, title=title, unit=unit, side=side, hasGrid=hasGrid, parent=parent)
+
+	@readonly
+	def Unit(self) -> Nullable[str]:
+		"""
+		Read-only property to access the unit of the numbers (:attr:`_unit`).
+
+		:returns: The unit, or ``None``, if the numbers have no unit.
+		"""
+		return self._unit
+
+	@InheritDocString(Axis)
+	def _Caption(self) -> Nullable[str]:
+		return self._unit if self._title is None else super()._Caption()
+
+	def _RoundRange(self, style: DiagramStyle) -> None:
+		"""
+		Widen the range of the axis, so it begins and ends at a primary tick.
+
+		:param style: The style of the diagram.
+		"""
+		while True:
+			step, _, _ = self._ChooseStep(style)
+			decimals =   6 - floor(log10(step))
+			# the tolerance keeps an end, which is at a tick, if the division isn't exact
+			begin = round(floor(self._begin / step + 1e-6) * step, decimals)
+			end =   round(ceil(self._end / step - 1e-6) * step, decimals)
+			if begin == self._begin and end == self._end:
+				return
+
+			self._begin = begin
+			self._end =   end
+
+	@InheritDocString(RangeAxis)
+	def _FormatLabel(self, number: float, digits: int) -> str:
+		largest = max(abs(self._begin), abs(self._end))
+		if not self._SMALLEST <= largest < self._LARGEST:
+			exponent = 3 * floor(log10(largest) / 3)
+			decimals = max(0, digits + exponent)
+			if decimals <= self._DECIMALS:
+				return "0" if number == 0 else f"{Decimal(repr(number)).scaleb(-exponent):.{decimals}f}e{exponent}"
+
+		return f"{number:.{max(0, digits)}f}"
+
+
+@export
 class Category(metaclass=ExtendedType, slots=True):
 	"""
-	An item on a :class:`CategoryAxis`, like the row of a chart: a name, which can be indented.
+	An item on a :class:`CategoryAxis`, like the row or column of a chart: a name, which can be indented.
 
 	A category belongs to one axis, its :attr:`Parent`. It's added to the axis either by creating it with parameter
 	``parent``, or by giving it to the axis' initializer.
@@ -1136,8 +1353,8 @@ class Category(metaclass=ExtendedType, slots=True):
 		                                  ``0``.
 		:param categoryID:                Optional, ID of the category, unique on its axis. Default: ``None``, no ID.
 		:param identifier:                Optional, identifier of the name's group in an SVG image, unique within the
-		                                  drawing. On an axis on both sides, the second one gets the suffix ``-right``.
-		                                  Default: ``None``, no identifier.
+		                                  drawing. On an axis on both sides, the second one gets the suffix ``-right`` or
+		                                  ``-bottom``. Default: ``None``, no identifier.
 		:param style:                     Optional, style of the name. Default: ``None``, the style of the diagram.
 		:param parent:                    Optional, the axis this category is added to. Default: ``None``, no parent.
 		:raises ValueError:               If parameter 'name' is None.
@@ -1262,14 +1479,16 @@ class Category(metaclass=ExtendedType, slots=True):
 @export
 class CategoryAxis(Axis):
 	"""
-	A vertical axis on the left or right of the plot area, or on both sides: categories from top to bottom, each of the
-	same height.
+	An axis of categories, each of the same size: from top to bottom on the left or right of the plot area, or from left
+	to right above or below it.
 
-	The names are aligned to the left, and indented by the category's :attr:`~Category.Depth`.
+	The names beside a vertical axis are aligned to the left, and indented by the category's :attr:`~Category.Depth`. The
+	names of a horizontal axis are centered. If one of them is wider than its category, all are turned, and read from
+	bottom to top. The name of a nested category is farther away from the plot area.
 	"""
 
-	_categorySize:   float                     #: Height of a category.
-	_categories:     list[Category]            #: Categories from top to bottom.
+	_categorySize:   float                     #: Height of a category of a vertical axis, or width of a horizontal one's.
+	_categories:     list[Category]            #: Categories from top to bottom, or from left to right.
 	_categoriesByID: dict[Hashable, Category]  #: Categories having an ID, by their ID.
 
 	def __init__(
@@ -1283,13 +1502,15 @@ class CategoryAxis(Axis):
 		parent:       Nullable[DiagramBox] = None
 	) -> None:
 		"""
-		Initializes an axis from the height of a category and the categories.
+		Initializes an axis from the size of a category and the categories.
 
-		:param categorySize:              Height of a category.
-		:param categories:                Optional, categories from top to bottom. Default: ``None``, no categories.
+		:param categorySize:              Height of a category of a vertical axis, or width of a category of a horizontal
+		                                  one.
+		:param categories:                Optional, categories from top to bottom, or from left to right. Default: ``None``,
+		                                  no categories.
 		:param title:                     Optional, title of the axis. Default: ``None``, no title.
-		:param side:                      Optional, sides of the plot area, at which the axis is drawn: on the left, on the
-		                                  right, or both. Default: ``AxisSide.Left``.
+		:param side:                      Optional, sides of the plot area, at which the axis is drawn: one side, or two
+		                                  opposite ones. Default: ``AxisSide.Left``.
 		:param hasGrid:                   Optional, ``False`` leaves out the stripes of the categories. Default: ``True``.
 		:param parent:                    Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError:               If parameter 'categorySize' is None.
@@ -1304,8 +1525,7 @@ class CategoryAxis(Axis):
 		:raises ValueError:               If parameter 'title' is empty.
 		:raises ValueError:               If parameter 'side' is None.
 		:raises TypeError:                If parameter 'side' is not of type :class:`AxisSide`.
-		:raises ValueError:               If parameter 'side' isn't a combination of ``AxisSide.Left`` and
-		                                  ``AxisSide.Right``.
+		:raises ValueError:               If parameter 'side' is neither horizontal nor vertical.
 		:raises ValueError:               If parameter 'hasGrid' is None.
 		:raises TypeError:                If parameter 'hasGrid' is not of type :class:`bool`.
 		:raises TypeError:                If parameter 'parent' is not of type :class:`DiagramBox`.
@@ -1327,11 +1547,6 @@ class CategoryAxis(Axis):
 		if categories is not None and not isinstance(categories, Iterable):
 			ex = TypeError("Parameter 'categories' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(categories)}'.")
-			raise ex
-
-		if self.IsHorizontal:
-			ex = ValueError("Parameter 'side' isn't a combination of 'AxisSide.Left' and 'AxisSide.Right'.")
-			ex.add_note(f"Got value '{side}'.")
 			raise ex
 
 		self._categorySize =   categorySize
@@ -1359,9 +1574,9 @@ class CategoryAxis(Axis):
 	@readonly
 	def CategorySize(self) -> float:
 		"""
-		Read-only property to access the height of a category (:attr:`_categorySize`).
+		Read-only property to access the height or width of a category (:attr:`_categorySize`).
 
-		:returns: The height.
+		:returns: The height of a category of a vertical axis, or the width of a category of a horizontal one.
 		"""
 		return self._categorySize
 
@@ -1370,16 +1585,16 @@ class CategoryAxis(Axis):
 		"""
 		Read-only property to return the categories (:attr:`_categories`).
 
-		:returns: A tuple containing the categories, from top to bottom.
+		:returns: A tuple containing the categories, from top to bottom, or from left to right.
 		"""
 		return tuple(self._categories)
 
 	@readonly
 	def Length(self) -> float:
 		"""
-		Read-only property to return the length of the axis, which is the height of the plot area.
+		Read-only property to return the length of the axis, which is the height or width of the plot area.
 
-		:returns: The height of all categories.
+		:returns: The size of all categories.
 		"""
 		return len(self._categories) * self._categorySize
 
@@ -1388,7 +1603,8 @@ class CategoryAxis(Axis):
 		Convert the ID of a category into a coordinate of the plot area: the middle of the category.
 
 		:param categoryID:             ID of the category.
-		:returns:                      The distance from the upper side of the plot area.
+		:returns:                      The distance from the upper side of the plot area, or from the left side for a
+		                               horizontal axis.
 		:raises ValueError:            If parameter 'categoryID' is None.
 		:raises TypeError:             If parameter 'categoryID' is not hashable.
 		:raises CategoryNotFoundError: If the axis has no category with this ID.
@@ -1418,53 +1634,161 @@ class CategoryAxis(Axis):
 			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
 			raise ex
 
-		width = 0.0 if (caption := self._CornerCaption()) is None else self._TextWidth(caption, style._smallFont)
-		for category in self._categories:
-			textStyle = category._style
-			font =      style._font if textStyle is None or textStyle._font is None else textStyle._font
-			width =     max(width, category._depth * style._indentation + self._TextWidth(category._name, font))
+		size = self._NameRoom(style)
+		if (caption := self._CornerCaption()) is not None:
+			size = max(size, self._TextWidth(caption, style._smallFont) + 2 * style._padding)
+		elif self._title is not None:
+			size += style._smallFont._size + style._padding / 2
 
-		return width + 2 * style._padding
+		return size
 
 	@InheritDocString(Axis)
 	def _CornerCaption(self) -> Nullable[str]:
-		return self._Caption()
+		return None if self.IsHorizontal else self._Caption()
 
 	@InheritDocString(Axis)
 	def _LabelDistance(self, style: DiagramStyle) -> float:
 		return style._padding
 
+	def _IsTurned(self, style: DiagramStyle) -> bool:
+		"""
+		Check if the names are read from bottom to top, because one of them is wider than its category.
+
+		:param style: The style of the diagram.
+		:returns:     ``True``, if the names of a horizontal axis are turned.
+		"""
+		room = self._categorySize - style._padding
+		return self.IsHorizontal and any(
+			self._CreateName(category, style, 0, 0).BoundingBox.Width > room for category in self._categories
+		)
+
+	def _NameRoom(self, style: DiagramStyle) -> float:
+		"""
+		Compute the room of the names beside the plot area, without the title.
+
+		:param style: The style of the diagram.
+		:returns:     The width for a vertical axis, and the height for a horizontal one.
+		"""
+		isHigh = self.IsHorizontal and not self._IsTurned(style)
+		size =   0.0
+		for category in self._categories:
+			box =  self._CreateName(category, style, 0, 0).BoundingBox
+			size = max(size, category._depth * style._indentation + (box.Height if isHigh else box.Width))
+
+		return size + 2 * style._padding
+
+	@staticmethod
+	def _CreateName(category: Category, style: DiagramStyle, x: float, y: float) -> Text[float]:
+		"""
+		Create the name of a category in its style, aligned to the left.
+
+		:param category: The category.
+		:param style:    The style of the diagram.
+		:param x:        Horizontal position.
+		:param y:        Vertical position.
+		:returns:        A new text.
+		"""
+		font = style._font
+		fill = style._textFill
+		if (textStyle := category._style) is not None:
+			if textStyle._font is not None:
+				font = textStyle._font
+
+			if textStyle._fill is not None:
+				fill = textStyle._fill
+
+		return Text(Point2D(x, y), category._name, font=font, fill=fill, anchor=VerticalAnchor.Middle)
+
 	@InheritDocString(Axis)
 	def _CreateLabels(
 		self, style: DiagramStyle, side: AxisSide, left: float, top: float, thickness: float
 	) -> list[Element2D[float]]:
-		# a stripe of the plot area continues behind the names at both sides
-		axes =   (self, ) if self._parent is None else (self, self._parent.LeftAxis, self._parent.RightAxis)
-		shapes = []
-		if any(axis is not None and axis._hasGrid for axis in axes):
-			shapes = self._CreateGrid(style, left, top, left + thickness, top + self.Length)
+		if not self.IsHorizontal:
+			return self._CreateLeftAlignedNames(style, side, left, top, thickness)
 
+		isFirst =   side is AxisSide.Top
+		direction = -1 if isFirst else 1
+		line =      top + thickness if isFirst else top
+		right =     left + self.Length
+		end =       line + direction * self._NameRoom(style)
+		shapes =    []
+		if self._HasStripes():
+			shapes = self._CreateGrid(style, left, min(line, end), right, max(line, end))
+
+		if style._axisLine is not None:
+			shapes.append(LineSegment2D(Point2D(left, line), Point2D(right, line), stroke=style._axisLine))
+
+		isTurned = self._IsTurned(style)
 		for category in self._categories:
-			font = style._font
-			fill = style._textFill
-			if (textStyle := category._style) is not None:
-				if textStyle._font is not None:
-					font = textStyle._font
-
-				if textStyle._fill is not None:
-					fill = textStyle._fill
-
-			x =    left + self._LabelDistance(style) + category._depth * style._indentation
-			y =    top + (category._index + 0.5) * self._categorySize
-			name = Text(Point2D(x, y), category._name, font=font, fill=fill, anchor=VerticalAnchor.Middle)
-			if category._identifier is None:
-				shapes.append(name)
+			x =    left + (category._index + 0.5) * self._categorySize
+			y =    line + direction * (self._LabelDistance(style) + category._depth * style._indentation)
+			name = self._CreateName(category, style, x, y)
+			if isTurned:
+				name.Rotation =  -90
+				name.Alignment = TextAlignment.Left if isFirst else TextAlignment.Right
 			else:
-				isSecond =   side is AxisSide.Right and AxisSide.Left in self._side
-				identifier = f"{category._identifier}-right" if isSecond else category._identifier
-				shapes.append(Group2D(None, (name, ), identifier=identifier))
+				name.Alignment = TextAlignment.Center
+				name.Anchor =    VerticalAnchor.Bottom if isFirst else VerticalAnchor.Top
+
+			shapes.append(self._WithIdentifier(name, category, side))
+
+		if self._title is not None:
+			shapes.append(self._CreateCaption(self._title, style, side, left, end + direction * style._padding / 2))
 
 		return shapes
+
+	def _CreateLeftAlignedNames(
+		self, style: DiagramStyle, side: AxisSide, left: float, top: float, thickness: float
+	) -> list[Element2D[float]]:
+		"""
+		Draw the names of a vertical axis.
+
+		:param style:     The style of the diagram.
+		:param side:      The side, a single one.
+		:param left:      Left side of the room for the axis.
+		:param top:       Upper side of the room for the axis.
+		:param thickness: Width of the room.
+		:returns:         A list of new elements, from back to front.
+		"""
+		shapes = self._CreateGrid(style, left, top, left + thickness, top + self.Length) if self._HasStripes() else []
+		for category in self._categories:
+			x =    left + self._LabelDistance(style) + category._depth * style._indentation
+			y =    top + (category._index + 0.5) * self._categorySize
+			name = self._CreateName(category, style, x, y)
+			shapes.append(self._WithIdentifier(name, category, side))
+
+		return shapes
+
+	def _HasStripes(self) -> bool:
+		"""
+		Check if stripes are drawn in the plot area for this axis or the one on the opposite side.
+
+		:returns: ``True``, if there are stripes, which continue behind the names.
+		"""
+		axes = (self, )
+		if (parent := self._parent) is not None:
+			axes += (parent.TopAxis, parent.BottomAxis) if self.IsHorizontal else (parent.LeftAxis, parent.RightAxis)
+
+		return any(axis is not None and axis._hasGrid for axis in axes)
+
+	def _WithIdentifier(self, name: Text[float], category: Category, side: AxisSide) -> Element2D[float]:
+		"""
+		Put a name into a group with the identifier of its category, if it has one.
+
+		:param name:     The name.
+		:param category: The category.
+		:param side:     The side, a single one. An axis on both sides needs different identifiers.
+		:returns:        The name, or a new group.
+		"""
+		if (identifier := category._identifier) is None:
+			return name
+
+		if side is AxisSide.Right and AxisSide.Left in self._side:
+			identifier += "-right"
+		elif side is AxisSide.Bottom and AxisSide.Top in self._side:
+			identifier += "-bottom"
+
+		return Group2D(None, (name, ), identifier=identifier)
 
 	@InheritDocString(Axis)
 	def _CreateGrid(
@@ -1473,16 +1797,22 @@ class CategoryAxis(Axis):
 		if style._stripeFill is None:
 			return []
 
+		size = self._categorySize
+
 		stripes: list[Element2D[float]] = []
 		for index in range(0, len(self._categories), 2):
-			upper = top + index * self._categorySize
-			stripes.append(self._CreateArea(left, upper, right, upper + self._categorySize, style._stripeFill))
+			if self.IsHorizontal:
+				stripe = self._CreateArea(left + index * size, top, left + (index + 1) * size, bottom, style._stripeFill)
+			else:
+				stripe = self._CreateArea(left, top + index * size, right, top + (index + 1) * size, style._stripeFill)
+
+			stripes.append(stripe)
 
 		return stripes
 
 	def _AddCategory(self, category: Category) -> None:
 		"""
-		Add a category below the others.
+		Add a category below the others, or on their right.
 
 		:param category:                  The category, which has no parent.
 		:raises DuplicateCategoryIDError: If the axis has a category with the same ID.
@@ -1509,8 +1839,8 @@ class DiagramBox(Component):
 	Opposite sides can have the same axis, or two different ones of the same length.
 
 	The diagram doesn't know what it shows: the caller adds its shapes to the :attr:`PlotArea`, and places them by the
-	method ``Position`` of the axes. Grid lines at the primary ticks of a time axis, and a stripe in every second category
-	are drawn behind these shapes. Each axis draws its own, unless it's created with ``hasGrid=False``.
+	method ``Position`` of the axes. Grid lines at the primary ticks of a range, and a stripe in every second category are
+	drawn behind these shapes. Each axis draws its own, unless it's created with ``hasGrid=False``.
 
 	Axes, categories, shapes in the plot area, and rows of the legend can be added after the diagram was drawn; they are
 	in the next drawing.
