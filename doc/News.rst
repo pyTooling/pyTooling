@@ -28,7 +28,7 @@ Version 10.x (2026)
      * :class:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis` converts times into coordinates of a diagram, and
        chooses primary and secondary ticks, which are round in hours, minutes, seconds, or in a given unit. A
        :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle` has the fonts, colors, lines and distances of a
-       diagram (:ref:`STRUCT/Cartesian2D/Components/Diagram`).
+       diagram (:ref:`STRUCT/Cartesian2D/Components/Diagram`). The axis is horizontal or vertical.
      * :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis` has a name per category, like the rows of a
        chart, and converts the ID of a category into a coordinate.
      * :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox` draws up to four axes, grid lines, stripes,
