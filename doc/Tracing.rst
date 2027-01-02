@@ -523,9 +523,33 @@ time** - the time all jobs ran, added up, which runners were occupied for; and p
 their minimum, average and maximum waiting and running times. These statistics count every job that wasn't skipped,
 independently of the filter.
 
-The renderer draws it. :meth:`~pyTooling.Tracing.Render.Renderer.Write` writes the chart to a file, in the format
-the suffix names, and :meth:`~pyTooling.Tracing.Render.Renderer.Render` returns the backend's own object for further
-changes - :class:`~pyTooling.Tracing.Render.Matplotlib.MatplotlibRenderer` a :class:`~matplotlib.figure.Figure`,
+The labels of the rows are aligned to the left and indented, so a step is visibly below its job. The legend is above the
+rows, so it doesn't cover a bar. For :class:`~pyTooling.Tracing.Render.Matplotlib.MatplotlibRenderer`, parameter
+``legendLocation`` chooses another place:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Location
+     - Place of the legend
+   * - ``outside upper left``, ``outside upper center``, ``outside upper right`` *(default)*
+     - Above the rows. The chart is higher by the legend's height.
+   * - ``outside lower left``, ``outside lower center``, ``outside lower right``
+     - Below the time axis. The chart is higher by the legend's height.
+   * - ``outside left upper``, ``outside center left``, ``outside left lower``
+     - On the left side of the rows, which get narrower.
+   * - ``outside right upper``, ``outside center right``, ``outside right lower``
+     - On the right side of the rows, which get narrower.
+   * - ``upper right``, ``lower left``, ``best``, ...
+     - Within the rows, where the legend can cover bars. All names of matplotlib's parameter ``loc`` are accepted.
+
+The time axis of :class:`~pyTooling.Tracing.Render.Matplotlib.MatplotlibRenderer` has a tick every 1, 2, 5, 10, 15 or
+30 seconds or minutes, or every 1, 2, 4, 6 or 12 hours. It takes the smallest distance, which gives at most 12
+intervals and keeps the labels of the ticks apart.
+
+The renderer draws the layout. :meth:`~pyTooling.Tracing.Render.Renderer.Write` writes the chart to a file, in the
+format the suffix names, and :meth:`~pyTooling.Tracing.Render.Renderer.Render` returns the backend's own object for
+further changes - :class:`~pyTooling.Tracing.Render.Matplotlib.MatplotlibRenderer` a :class:`~matplotlib.figure.Figure`,
 which isn't registered with :mod:`~matplotlib.pyplot`, so no display is needed. It writes SVG, PNG and PDF, and
 matplotlib is an optional dependency, installed by the extra ``pyTooling[diagram]`` together with :term:`plotly`,
 which draws the same chart as an interactive HTML page - see :ref:`TRACING/Render/Plotly`.

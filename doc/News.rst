@@ -50,6 +50,26 @@ Version 10.x (2026)
      (:ref:`DEPENDENCIES/Layers`), and explains how requirements are resolved
      (:ref:`DEPENDENCIES/Resolver/Steps`) and how the license of a release is found (:ref:`DEPENDENCIES/License`).
 
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Tracing.Render`
+
+     * The legend of a Gantt chart is above the rows, and the chart is higher by the legend's height. It was within the
+       rows and covered bars. ``MatplotlibRenderer(layout, legendLocation="upper right")`` places it there again.
+     * An unknown ``legendLocation`` raises a :exc:`ValueError`, when the
+       :class:`~pyTooling.Tracing.Render.Matplotlib.MatplotlibRenderer` is created.
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Tracing.Render`
+
+     * The rows of a Gantt chart are indented by their depth. The labels were aligned to the right, so the indentation
+       wasn't visible.
+     * :class:`~pyTooling.Tracing.Render.Matplotlib.MatplotlibRenderer`: the ticks of the time axis are round in
+       seconds, minutes or hours. They were e.g. at 1:40, 3:20 and 5:00.
+     * :class:`~pyTooling.Tracing.Render.Matplotlib.MatplotlibRenderer`: a ``legendLocation`` beside the rows, like
+       ``"outside right upper"``, is supported. It raised a :exc:`ValueError`.
+
 .. topic:: :gh:`v10.13.0 - 31.12.2026 <pyTooling/pyTooling/releases/v10.13.0>`
 
    .. rubric:: New Features

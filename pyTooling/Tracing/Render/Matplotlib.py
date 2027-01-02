@@ -48,26 +48,32 @@ script can find the elements of a timespan.
 
    See :ref:`high-level help <TRACING/Render>` for explanations and usage examples.
 """
-from io                          import StringIO
-from json                        import dumps as json_dumps
-from pathlib                     import Path
-from typing                      import ClassVar, Iterable, Optional as Nullable, Union
+from io                                import StringIO
+from json                              import dumps as json_dumps
+from math                              import ceil, floor
+from pathlib                           import Path
+from typing                            import ClassVar, Iterable, Optional as Nullable, Union
 
-from pyTooling.Decorators        import export, readonly
-from pyTooling.Common            import getFullyQualifiedName, readResourceFile
-from pyTooling.Exceptions        import MissingDependencyError
-from pyTooling.Resources         import Tracing as TracingResources
-from pyTooling.Tracing.CI        import SpanKind
-from pyTooling.Tracing.Render    import GanttLayout, LINE_LEGEND_LABEL, QUEUED_LEGEND_LABEL, Renderer
+from pyTooling.Decorators              import export, readonly
+from pyTooling.Common                  import getFullyQualifiedName, readResourceFile
+from pyTooling.Exceptions              import MissingDependencyError
+from pyTooling.Resources               import Tracing as TracingResources
+from pyTooling.Tracing.CI              import SpanKind
+from pyTooling.Tracing.Render          import GanttLayout, GanttRow, LINE_LEGEND_LABEL, QUEUED_LEGEND_LABEL, Renderer
 
 try:
-	from matplotlib                import rc_context
-	from matplotlib.figure         import Figure
-	from matplotlib.font_manager   import FontProperties, findfont, fontManager
-	from matplotlib.ft2font        import FT2Font
-	from matplotlib.lines          import Line2D
-	from matplotlib.patches        import Patch
-	from matplotlib.ticker         import FuncFormatter
+	from matplotlib                      import rc_context
+	from matplotlib.artist               import Artist
+	from matplotlib.axes                 import Axes
+	from matplotlib.backends.backend_agg import RendererAgg
+	from matplotlib.figure               import Figure
+	from matplotlib.font_manager         import FontProperties, findfont, fontManager
+	from matplotlib.ft2font              import FT2Font
+	from matplotlib.legend               import Legend
+	from matplotlib.lines                import Line2D
+	from matplotlib.patches              import Patch
+	from matplotlib.text                 import Text
+	from matplotlib.ticker               import FuncFormatter, Locator
 except ImportError as ex:  # pragma: no cover
 	raise MissingDependencyError(dependency="matplotlib", extra="diagram") from ex
 
@@ -87,6 +93,83 @@ the rows and the distance between two rows."""
 COLLAPSE_STYLESHEET = "CollapsibleGantt.css"
 """Name of the stylesheet of a collapsible SVG file, in :mod:`pyTooling.Resources.Tracing`."""
 
+_TICK_STEPS = (
+	1, 2, 5, 10, 15, 30,
+	60, 120, 300, 600, 900, 1800,
+	3600, 7200, 14400, 21600, 43200
+)
+"""The distances between two ticks of the time axis, from a second to 12 hours, in seconds."""
+
+_DAY = 86400
+"""Seconds of a day."""
+
+_MAXIMUM_TICK_INTERVALS = 12
+"""The time axis has at most this number of intervals between ticks."""
+
+_OUTSIDE_LEGEND_LOCATIONS = {
+	"outside upper left":   "upper",
+	"outside upper center": "upper",
+	"outside upper right":  "upper",
+	"outside lower left":   "lower",
+	"outside lower center": "lower",
+	"outside lower right":  "lower",
+	"outside left upper":   "left",
+	"outside center left":  "left",
+	"outside left lower":   "left",
+	"outside right upper":  "right",
+	"outside center right": "right",
+	"outside right lower":  "right"
+}
+"""The locations of a legend outside of the axes, as matplotlib names them, and the legend's side of the axes."""
+
+_TITLE_PADDING = 0.05
+"""Space above and below the title in inches."""
+
+_VECTOR_DPI = 1200
+"""A resolution in dots per inch, at which a text has the same size as in an SVG or PDF file."""
+
+
+class _TimeLocator(Locator):
+	"""
+	Places the ticks of a time axis at multiples of a step, which is round in seconds, minutes, hours or days.
+
+	The steps are 1, 2, 5, 10, 15 and 30 seconds or minutes, and 1, 2, 4, 6 and 12 hours. Days are counted by 1, 2, 5,
+	10, 20 and so on. The step is the smallest one, which neither exceeds :data:`_MAXIMUM_TICK_INTERVALS` nor lets the
+	labels of the ticks overlap.
+	"""
+
+	def __call__(self) -> list[float]:
+		"""
+		Return the positions of the ticks in the axis' current range.
+
+		:returns: The positions in seconds.
+		"""
+		return self.tick_values(*self.axis.get_view_interval())
+
+	def tick_values(self, vmin: float, vmax: float) -> list[float]:
+		"""
+		Return the positions of the ticks in a range.
+
+		:param vmin: Begin of the range in seconds.
+		:param vmax: End of the range in seconds.
+		:returns:    The positions in seconds.
+		"""
+		begin = min(vmin, vmax)
+		end =   max(vmin, vmax)
+
+		# a unit of the tick space is 3 times the font size, a label as 'h:mm:ss' and its gap need two units
+		maximum =  min(max(self.axis.get_tick_space() // 2, 1), _MAXIMUM_TICK_INTERVALS)
+		shortest = (end - begin) / maximum
+		for step in _TICK_STEPS:
+			if step >= shortest:
+				break
+		else:
+			days =  ceil(shortest / _DAY)
+			scale = 10 ** (len(str(days)) - 1)
+			step =  next(factor * scale for factor in (1, 2, 5, 10) if factor * scale >= days) * _DAY
+
+		return [index * step for index in range(ceil(begin / step), floor(end / step) + 1)]
+
 
 @export
 class MatplotlibRenderer(Renderer[Figure]):
@@ -96,6 +179,9 @@ class MatplotlibRenderer(Renderer[Figure]):
 	Every row shows its timespan's name, indented by its depth. The pipeline and a called workflow are a line from
 	their begin to their end; a job is a bar, colored by its row's category, a waiting bar light gray and a running
 	bar hatched. A bar too short to see is widened to a visible minimum.
+
+	The ticks of the time axis are round in seconds, minutes or hours. The legend is above the rows, and the figure is
+	higher by the legend's height.
 
 	matplotlib's object API is used throughout, so no global :mod:`~matplotlib.pyplot` state is touched and no
 	display is needed.
@@ -126,7 +212,7 @@ class MatplotlibRenderer(Renderer[Figure]):
 		rowHeight:      float = 0.22,
 		fontSize:       float = 7.0,
 		fontFamilies:   Iterable[str] = FONT_FAMILIES,
-		legendLocation: str = "upper right",
+		legendLocation: str = "outside upper right",
 		collapsible:    bool = False,
 		collapsedKinds: Iterable[str] = (SpanKind.Job,),
 		dpi:            int = 150
@@ -141,8 +227,9 @@ class MatplotlibRenderer(Renderer[Figure]):
 		:param fontSize:       Optional, font size of labels in points. Default: ``7.0``.
 		:param fontFamilies:   Optional, font families tried in order for every character. Families that aren't
 		                       installed are skipped. Default: :data:`FONT_FAMILIES`.
-		:param legendLocation: Optional, the legend's location, as matplotlib's ``loc`` names it, e.g.
-		                       ``'lower right'`` or ``'outside right upper'``. Default: ``'upper right'``.
+		:param legendLocation: Optional, the legend's location, as matplotlib's ``loc`` names it. A location starting with
+		                       ``outside`` is beside the rows. Any other location is within the rows, so the legend can
+		                       cover bars. Default: ``'outside upper right'``, which is above the rows.
 		:param collapsible:    Optional, add the script collapsing and expanding rows to an SVG file. Default: ``False``.
 		:param collapsedKinds: Optional, the CI span kinds of rows, which start collapsed in a collapsible SVG file.
 		                       Default: jobs, so their steps are hidden until a job is expanded.
@@ -162,6 +249,7 @@ class MatplotlibRenderer(Renderer[Figure]):
 		:raises TypeError:     If parameter 'fontFamilies' is not an iterable of :class:`str`.
 		:raises ValueError:    If parameter 'legendLocation' is None.
 		:raises TypeError:     If parameter 'legendLocation' is not of type :class:`str`.
+		:raises ValueError:    If parameter 'legendLocation' is not a location matplotlib knows.
 		:raises ValueError:    If parameter 'collapsible' is None.
 		:raises TypeError:     If parameter 'collapsible' is not of type :class:`bool`.
 		:raises ValueError:    If parameter 'collapsedKinds' is None.
@@ -207,6 +295,12 @@ class MatplotlibRenderer(Renderer[Figure]):
 		elif not isinstance(legendLocation, str):
 			ex = TypeError("Parameter 'legendLocation' is not of type 'str'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(legendLocation)}'.")
+			raise ex
+		elif legendLocation not in Legend.codes and legendLocation not in _OUTSIDE_LEGEND_LOCATIONS:
+			ex = ValueError("Parameter 'legendLocation' is not a location of a legend.")
+			ex.add_note(f"Got value '{legendLocation}'.")
+			ex.add_note(f"Locations within the rows: {', '.join(Legend.codes)}")
+			ex.add_note(f"Locations beside the rows: {', '.join(_OUTSIDE_LEGEND_LOCATIONS)}")
 			raise ex
 
 		if collapsible is None:
@@ -370,8 +464,9 @@ class MatplotlibRenderer(Renderer[Figure]):
 			rcParameters["font.family"] = self._families
 
 		with rc_context(rcParameters):
-			figure = Figure(figsize=(self._width, 1.6 + self._rowHeight * max(len(rows), 12)), layout="constrained")
-			axes = figure.add_subplot()
+			height = 1.6 + self._rowHeight * max(len(rows), 12)
+			figure = Figure(figsize=(self._width, height), layout="constrained")
+			axes =   figure.add_subplot()
 
 			hasQueued = False
 			hasLines = False
@@ -400,15 +495,16 @@ class MatplotlibRenderer(Renderer[Figure]):
 					)
 					collection.set_gid(f"span-{row.SpanID}-queued" if bar.IsQueued else f"span-{row.SpanID}")
 
-			labels = [f"{'  ' * row.Depth}{self._Renderable(row.Name)}" for row in rows]
+			# the marker of a collapsible row is in front of the label, so it needs the space of one more depth
+			outermost = 1 if self._collapsible else 0
+			labels =    [f"{self._INDENTATION * (outermost + row.Depth)}{self._Renderable(row.Name)}" for row in rows]
 			axes.set_yticks(range(len(rows)), labels=labels)
-			for label, row in zip(axes.get_yticklabels(), rows):
-				label.set_gid(f"label-{row.SpanID}")
-
 			if self._collapsible:
 				axes.tick_params(axis="y", length=0)
+			self._AlignRowLabels(axes, rows)
 			axes.set_ylim(len(rows) - 0.5, -0.5)
 			axes.set_xlim(0, duration)
+			axes.xaxis.set_major_locator(_TimeLocator())
 			axes.xaxis.set_major_formatter(FuncFormatter(lambda value, position: self.FormatSeconds(value)))
 			axes.set_xlabel("time since the trace began")
 			axes.grid(axis="x", linewidth=0.3, alpha=0.5)
@@ -426,7 +522,8 @@ class MatplotlibRenderer(Renderer[Figure]):
 				))
 
 			monospace = {"family": MONOSPACE_FONT_FAMILY, "size": self._fontSize}
-			axes.legend(
+			outside =   self._legendLocation in _OUTSIDE_LEGEND_LOCATIONS
+			legend = (figure if outside else axes).legend(
 				handles=handles,
 				title=self.LegendTitle(),
 				loc=self._legendLocation,
@@ -435,10 +532,96 @@ class MatplotlibRenderer(Renderer[Figure]):
 				alignment="left",
 				framealpha=0.95
 			)
-
-			figure.suptitle(self._Renderable(self._title), fontsize=self._fontSize + 2)
+			title = figure.suptitle(self._Renderable(self._title), fontsize=self._fontSize + 2)
+			if outside:
+				self._PlaceLegendOutside(figure, legend, title)
 
 		return figure
+
+	def _Measure(self, figure: Figure, artists: Iterable[Artist]) -> tuple[float, float]:
+		"""
+		Measure the parts of a figure.
+
+		A text has another size in a PNG file than in an SVG or PDF file, so the larger one is returned.
+
+		:param figure:  The figure.
+		:param artists: The parts of the figure to measure.
+		:returns:       A 2-tuple consisting of:
+
+		                * The width of the widest part in inches.
+		                * The height of the highest part in inches.
+		"""
+		width =     0.0
+		height =    0.0
+		figureDPI = figure.dpi
+		for dpi in (self._dpi, _VECTOR_DPI):
+			figure.dpi = dpi
+			renderer =   RendererAgg(1, 1, dpi)
+			for artist in artists:
+				box =    artist.get_window_extent(renderer)
+				width =  max(width, box.width / dpi)
+				height = max(height, box.height / dpi)
+		figure.dpi = figureDPI
+
+		return width, height
+
+	def _AlignRowLabels(self, axes: Axes, rows: list[GanttRow]) -> None:
+		"""
+		Align the labels of the rows to the left, so their indentation is visible, and set their identifiers.
+
+		matplotlib places a left-aligned label by the distance of its begin to the axis, so the distance is the width of the
+		widest label.
+
+		:param axes: The axes containing the rows.
+		:param rows: The rows, in the order of the labels.
+		"""
+		labels =   axes.get_yticklabels()
+		width, _ = self._Measure(axes.figure, labels)
+
+		axes.tick_params(axis="y", pad=width * 72 + self._fontSize / 2)
+		for label, row in zip(labels, rows):
+			label.set_horizontalalignment("left")
+			label.set_gid(f"label-{row.SpanID}")
+
+	def _PlaceLegendOutside(self, figure: Figure, legend: Legend, title: Text) -> None:
+		"""
+		Place a legend beside the axes and below the title.
+
+		For a legend above or below the axes, the figure gets higher, so the rows keep their height. matplotlib places a
+		legend outside of the axes, too, but it lets the legend cover the title.
+
+		:param figure: The figure.
+		:param legend: The legend of the figure.
+		:param title:  The title of the figure.
+		"""
+		width, height =             figure.get_size_inches()
+		legendWidth, legendHeight = self._Measure(figure, (legend, ))
+		_, titleHeight =            self._Measure(figure, (title, ))
+
+		# matplotlib places a legend half a font size away from the edge, the same space is used on the axes' side
+		legendWidth +=  self._fontSize / 72
+		legendHeight += self._fontSize / 72
+		titleHeight +=  2 * _TITLE_PADDING
+
+		if (side := _OUTSIDE_LEGEND_LOCATIONS[self._legendLocation]) == "upper" or side == "lower":
+			height += legendHeight
+		else:
+			height = max(height, titleHeight + legendHeight)
+
+		figure.set_size_inches(width, height)
+		legend.set_bbox_to_anchor((0, 0, 1, 1 - titleHeight / height), figure.transFigure)
+
+		# the layout engine reserves the space for the title within this rectangle
+		if side == "upper":
+			box = (0, 0, 1, 1 - legendHeight / height)
+		elif side == "lower":
+			box = (0, legendHeight / height, 1, 1 - legendHeight / height)
+		elif side == "left":
+			box = (legendWidth / width, 0, 1 - legendWidth / width, 1)
+		else:
+			box = (0, 0, 1 - legendWidth / width, 1)
+
+		figure.get_layout_engine().set(rect=box)
 
 	def Write(self, file: Path) -> None:
 		"""
