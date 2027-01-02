@@ -57,9 +57,9 @@ from pyTooling.Common                           import getFullyQualifiedName
 from pyTooling.Warning                          import WarningCollector
 from pyTooling.Cartesian2D                      import Element2D, Point2D
 from pyTooling.Cartesian2D.Groups               import Canvas2D, Group2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing              import BarMarker, CurrentColor, Fill, LineSegment2D, LineStyle, \
-                                                       RGBAColor, Rectangle, Stroke, Text, TextAlignment, \
-                                                       VerticalAnchor
+from pyTooling.Cartesian2D.Drawing              import BarMarker, CurrentColor, Fill, HatchFill, LineSegment2D, \
+                                                       LineStyle, RGBAColor, Rectangle, Stroke, Text, \
+                                                       TextAlignment, VerticalAnchor
 from pyTooling.Cartesian2D.Components.Diagram   import Category, CategoryAxis, DiagramBox, Tick, TimeAxis
 from pyTooling.Cartesian2D.Components.Structure import Compartment, ElementCell, Row, StructureBox, TextCell
 from pyTooling.Cartesian2D.Components.Style     import DiagramStyle, StructureStyle, TextStyle
@@ -84,8 +84,8 @@ class Cartesian2DRenderer(Renderer[Canvas2D]):
 
 	The names of the timespans are indented by their depth, and the time axis is above the bars. The pipeline and a called
 	workflow are a line from their begin to their end; a job is a bar in the color of its row's category, a step is a
-	thinner bar, a waiting bar is gray, and a running bar is translucent with a dashed outline. The duration is written
-	beside the bar, if there is room.
+	thinner bar, a waiting bar is gray, and a running bar is hatched. The duration is written beside the bar, if there is
+	room.
 
 	Texts, axis and lines have the :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor`, so an SVG image embedded in an
 	HTML page fits a light and a dark page, and a TikZ picture has the color of the surrounding text.
@@ -106,6 +106,7 @@ class Cartesian2DRenderer(Renderer[Canvas2D]):
 	_TEXT_GAP:    ClassVar[float] =  3.0                                    #: Distance of a duration from bars and lines.
 	_LINE:        ClassVar[Stroke] = Stroke(1.25, CurrentColor())           #: Line of a pipeline or called workflow.
 	_WAITING:     ClassVar[Fill] =   Fill(RGBAColor(128, 128, 128, 0.4))    #: Color of a waiting bar.
+	_HATCH_ANGLE: ClassVar[float] =  -45.0                                  #: Angle of the lines in a running bar.
 	_REPLACEMENT: ClassVar[str] =    "\uFFFD"                               #: Character drawn for a control character.
 
 	_width:     float         #: Width of the chart in points.
@@ -350,8 +351,8 @@ class Cartesian2DRenderer(Renderer[Canvas2D]):
 		parent: Group2D[float]
 	) -> None:
 		"""
-		Draw a bar as a rectangle: gray for waiting, translucent with a dashed outline for running, else in the color of its
-		row's category.
+		Draw a bar as a rectangle: gray for waiting, hatched for running, else filled, both in the color of its row's
+		category.
 
 		:param left:   Left side.
 		:param top:    Upper side.
@@ -366,8 +367,8 @@ class Cartesian2DRenderer(Renderer[Canvas2D]):
 		if bar.IsQueued:
 			fill = self._WAITING
 		elif bar.IsRunning:
-			fill =   Fill(RGBAColor(color.Red, color.Green, color.Blue, 0.35))
-			stroke = Stroke(1, color, LineStyle.Dashed)
+			fill =   HatchFill(color, angle=self._HATCH_ANGLE)
+			stroke = Stroke(1, color)
 		else:
 			fill = Fill(color)
 
@@ -529,8 +530,7 @@ class Cartesian2DRenderer(Renderer[Canvas2D]):
 			addRow(createSample(self._WAITING), QUEUED_LEGEND_LABEL)
 
 		if hasRunning:
-			stroke = Stroke(1, gray, LineStyle.Dashed)
-			addRow(createSample(Fill(RGBAColor(gray.Red, gray.Green, gray.Blue, 0.15)), stroke), RUNNING_LEGEND_LABEL)
+			addRow(createSample(HatchFill(gray, angle=self._HATCH_ANGLE), Stroke(1, gray)), RUNNING_LEGEND_LABEL)
 
 		if hasLines:
 			marker = BarMarker(7)
