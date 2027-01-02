@@ -476,6 +476,62 @@ the ones of an axis. In the example, the ticks at the top have grid lines, and t
    canvas.AddChild(box.Draw())
 
 
+.. _STRUCT/Cartesian2D/Components/DiagramCrossing:
+
+Negative Values
+===============
+
+If an axis has negative and positive values, the axes cross each other at zero: the line of an axis with its ticks is
+drawn at the zero of the crossed axis. The labels stay beside the plot area, so they don't cover the data. The lines are
+in front of the data, in a group with the CSS class ``pytooling-diagram-zero``.
+
+Each axis has a parameter ``crossing``, an :class:`~pyTooling.Cartesian2D.Components.Diagram.AxisCrossing`:
+
+* ``AxisCrossing.Zero`` is the default. If zero isn't between the ends of the crossed axis, the line is at the side of
+  the plot area.
+* ``AxisCrossing.Side`` draws the line always at the side.
+
+A vertical category axis has no line at the side of the plot area, because its names are on stripes. It has one at zero.
+
+.. pytooling:canvas::
+   :caption: The line of the category axis is at the zero of the number axis, and its names are below the plot area.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, Category, CategoryAxis, DiagramBox, NumberAxis
+
+   values =   {"Linux": 8, "Windows": -5, "macOS": 12}
+   platform = CategoryAxis(60, side=AxisSide.Bottom)
+   change =   NumberAxis.FromValues(values.values(), 120, title="change", unit="%")
+   box =      DiagramBox((platform, change), title="Runtime compared to the last release")
+   zero =     change.Position(0)
+   for name, value in values.items():
+     Category(name, categoryID=name, parent=platform)
+     x = platform.Position(name)
+     LineSegment2D(
+       Point2D(x, zero), Point2D(x, change.Position(value)), stroke=Stroke(30, RGBAColor(0, 114, 178)),
+       parent=box.PlotArea
+     )
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+.. pytooling:canvas::
+   :caption: Both axes have negative values.
+
+   from math import sin
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, DiagramBox, NumberAxis
+
+   angle =  NumberAxis(-4, 4, 360, title="x", side=AxisSide.Bottom)
+   sine =   NumberAxis(-1.5, 1.5, 120, title="sin(x)")
+   box =    DiagramBox((angle, sine))
+   points = (Point2D(angle.Position(x / 10), sine.Position(sin(x / 10))) for x in range(-40, 41))
+   Polyline(points, stroke=Stroke(2, RGBAColor(0, 114, 178)), parent=box.PlotArea)
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+
 .. _STRUCT/Cartesian2D/Components/DiagramParts:
 
 Parts of the Drawing
@@ -494,6 +550,8 @@ Each part of the drawing is a group with CSS classes, so a script or a styleshee
      - ``pytooling-diagram``
    * - plot area
      - ``pytooling-diagram-plot``
+   * - lines of the axes at zero, in the plot area
+     - ``pytooling-diagram-zero``
    * - vertical axis
      - ``pytooling-diagram-labels``, and ``pytooling-sticky-left`` or ``pytooling-sticky-right``
    * - horizontal axis
