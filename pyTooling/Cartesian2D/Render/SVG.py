@@ -227,17 +227,19 @@ class SVGRenderer(Renderer[str, Element]):
 		if self._title is not None:
 			SubElement(root, "title").text = self._title
 
+		# WORKAROUND: Python <3.12
+		# 'Element.extend' replaces a TypeError raised by a generator, so the elements are collected by 'tuple' before.
 		element = self._element
 		if isinstance(element, Canvas2D) and element._rotation == 0:
 			for child in element._children:
-				root.extend(self._RenderElement(child))
+				root.extend(tuple(self._RenderElement(child)))  # WORKAROUND: Python <3.12
 		elif isinstance(element, Canvas2D):
 			frame = SubElement(root, "g", self._Transform(Offset2D(0, 0), element._rotation))
 			for child in element._children:
-				frame.extend(self._RenderElement(child))
+				frame.extend(tuple(self._RenderElement(child)))  # WORKAROUND: Python <3.12
 		else:
 			frame = SubElement(root, "g", self._Transform(self._AbsoluteOffset(element), self._AbsoluteRotation(element)))
-			frame.extend(self._RenderElement(element))
+			frame.extend(tuple(self._RenderElement(element)))  # WORKAROUND: Python <3.12
 
 		if len(self._patterns) > 0:
 			definitions = Element("defs")
@@ -860,10 +862,10 @@ class SVGRenderer(Renderer[str, Element]):
 			SubElement(element, "title").text = group._tooltip
 
 		for child in group._children:
-			element.extend(self._RenderElement(child))
+			element.extend(tuple(self._RenderElement(child)))  # WORKAROUND: Python <3.12
 
-		element.extend(self._RenderMarkers(group))
-		element.extend(self._RenderLabels(group))
+		element.extend(tuple(self._RenderMarkers(group)))  # WORKAROUND: Python <3.12
+		element.extend(tuple(self._RenderLabels(group)))  # WORKAROUND: Python <3.12
 		yield element
 
 	def _RenderMarker(self, port: Port) -> Iterator[Element]:
@@ -877,7 +879,7 @@ class SVGRenderer(Renderer[str, Element]):
 		position = port.Position
 		element =  Element("g", self._Transform(Offset2D(position._x, position._y), 0))
 		for shape in port._MarkerShapes():
-			element.extend(self._RenderElement(shape))
+			element.extend(tuple(self._RenderElement(shape)))  # WORKAROUND: Python <3.12
 
 		yield element
 
@@ -890,6 +892,6 @@ class SVGRenderer(Renderer[str, Element]):
 		"""
 		position = label.Position
 		element =  Element("g", self._Transform(Offset2D(position._x, position._y), 0))
-		element.extend(self._RenderText(label._text))
+		element.extend(tuple(self._RenderText(label._text)))  # WORKAROUND: Python <3.12
 
 		yield element
