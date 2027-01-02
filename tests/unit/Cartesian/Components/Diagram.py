@@ -204,18 +204,29 @@ class TimeAxes(AxisParameters):
 		self.assertEqual(-40, axis.Position(0))
 		self.assertEqual(240, axis.Position(70))
 
+	def test_Position_Vertical(self) -> None:
+		"""A vertical axis begins at its lower end, while the coordinates are counted from the upper side."""
+		axis = TimeAxis(10, 60, 200, side=AxisSide.Left)
+
+		self.assertFalse(axis.IsHorizontal)
+		self.assertTrue(TimeAxis(10, 60, 200).IsHorizontal)
+		self.assertEqual(200, axis.Position(10))
+		self.assertEqual(100, axis.Position(35))
+		self.assertEqual(0, axis.Position(60))
+		self.assertEqual(240, axis.Position(0))
+
 	def test_Position_Parameter(self) -> None:
 		axis = TimeAxis(0, 60, 200)
 
 		with self.assertRaises(ValueError) as context:
 			_ = axis.Position(None)
 
-		self.assertEqual("Parameter 'seconds' is None.", str(context.exception))
+		self.assertEqual("Parameter 'value' is None.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
 			_ = axis.Position("1:00")
 
-		self.assertEqual("Parameter 'seconds' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertEqual("Parameter 'value' is not of type 'float' or 'int'.", str(context.exception))
 
 	def test_Ticks(self) -> None:
 		ticks = self._PrimaryTicks(0, 150, 100)
@@ -274,7 +285,7 @@ class TimeAxes(AxisParameters):
 			(43200, 7200), (86400, 21600), (172800, 43200), (432000, 86400), (864000, 172800)
 		):
 			with self.subTest(primary=primary):
-				label =  TimeAxis(0, 3 * primary, 1)._FormatTime(3 * primary, 1 if primary < 1 else 0)
+				label =  TimeAxis(0, 3 * primary, 1)._FormatLabel(3 * primary, 1 if primary < 1 else 0)
 				length = 3 * max(30, len(label) * 5 + 12) + 0.001
 				ticks =  TimeAxis(0, 3 * primary, length).ComputeTicks(STYLE)
 				count =  round(primary / secondary)
@@ -336,6 +347,21 @@ class TimeAxes(AxisParameters):
 		self.assertEqual(["0:00"], self._Labels(0, 7, 3))
 		self.assertEqual([], self._Labels(12.2, 12.8, 20))
 
+	def test_Ticks_Vertical(self) -> None:
+		"""The height of the font and two paddings, which are 22, decide about the distance of a vertical axis' ticks."""
+		for length, step in (
+			(132, 10),
+			(131, 15),
+			(88,  15),
+			(87,  30)
+		):
+			with self.subTest(length=length):
+				ticks = TimeAxis(0, 60, length, side=AxisSide.Left).ComputeTicks(DiagramStyle(STYLE.Font, smallFont=STYLE.Font))
+
+				self.assertEqual(list(range(0, 61, step)), [tick.Value for tick in ticks])
+				self.assertEqual(length, ticks[0].Position)
+				self.assertEqual(0, ticks[-1].Position)
+
 	def test_Ticks_Style(self) -> None:
 		self._CheckStyle(TimeAxis(0, 60, 200).ComputeTicks)
 
@@ -351,6 +377,11 @@ class TimeAxes(AxisParameters):
 		):
 			style = DiagramStyle(STYLE.Font, smallFont=STYLE.Font, primaryTickLength=primary, secondaryTickLength=secondary)
 			self.assertEqual(19, TimeAxis(0, 60, 200).ComputeThickness(style))
+
+	def test_Thickness_Vertical(self) -> None:
+		"""The longest label of 4 characters needs 20. The title is beside it at the distance of a padding."""
+		self.assertEqual(26, TimeAxis(0, 60, 200, side=AxisSide.Left).ComputeThickness(STYLE))
+		self.assertEqual(42, TimeAxis(0, 60, 200, title="time", side=AxisSide.Left).ComputeThickness(STYLE))
 
 	def test_Thickness_Style(self) -> None:
 		self._CheckStyle(TimeAxis(0, 60, 200).ComputeThickness)
@@ -381,11 +412,14 @@ class TimeAxes(AxisParameters):
 
 	def test_Value(self) -> None:
 		for name, value, message in (
-			("end",    0,             "Parameter 'end' isn't greater than parameter 'begin'."),
-			("length", 0,             "Parameter 'length' isn't positive."),
-			("title",  "",            "Parameter 'title' is empty."),
-			("side",   AxisSide(0),   "Parameter 'side' isn't a combination of 'AxisSide.Top' and 'AxisSide.Bottom'."),
-			("side",   AxisSide.Left, "Parameter 'side' isn't a combination of 'AxisSide.Top' and 'AxisSide.Bottom'.")
+			("begin",  float("-inf"),                "Parameter 'begin' isn't finite."),
+			("end",    float("nan"),                 "Parameter 'end' isn't finite."),
+			("length", float("inf"),                 "Parameter 'length' isn't finite."),
+			("end",    0,                            "Parameter 'end' isn't greater than parameter 'begin'."),
+			("length", 0,                            "Parameter 'length' isn't positive."),
+			("title",  "",                           "Parameter 'title' is empty."),
+			("side",   AxisSide(0),                  "Parameter 'side' is neither horizontal nor vertical."),
+			("side",   AxisSide.Left | AxisSide.Top, "Parameter 'side' is neither horizontal nor vertical.")
 		):
 			with self.subTest(name=name):
 				with self.assertRaises(ValueError) as context:
@@ -467,14 +501,16 @@ class CategoryAxes(AxisParameters):
 			with self.subTest(side=side):
 				self.assertEqual(side, CategoryAxis(20, side=side).Side)
 
-		for side in (AxisSide(0), AxisSide.Top, AxisSide.Left | AxisSide.Top):
+		for side, message in (
+			(AxisSide(0),                  "Parameter 'side' is neither horizontal nor vertical."),
+			(AxisSide.Left | AxisSide.Top, "Parameter 'side' is neither horizontal nor vertical."),
+			(AxisSide.Top,                 "Parameter 'side' isn't a combination of 'AxisSide.Left' and 'AxisSide.Right'.")
+		):
 			with self.subTest(side=side):
 				with self.assertRaises(ValueError) as context:
 					_ = CategoryAxis(20, side=side)
 
-				self.assertEqual(
-					"Parameter 'side' isn't a combination of 'AxisSide.Left' and 'AxisSide.Right'.", str(context.exception)
-				)
+				self.assertEqual(message, str(context.exception))
 
 	def test_Categories(self) -> None:
 		"""Categories are given to the initializer, or are created with the axis as parent."""
@@ -614,6 +650,39 @@ class AxisDrawings(Testcase):
 		self.assertEqual(((30, 70), (30, 130)), (lines[0].Start.ToTuple(), lines[0].End.ToTuple()))
 		self.assertEqual([], axis._CreateGrid(DiagramStyle(gridLine=None), 30, 70, 230, 130))
 
+	def test_TimeAxis_Labels_Vertical(self) -> None:
+		"""On the left, the line is at the right side of the room, and the labels are on its left."""
+		for side, line, tickEnd, labelX, titleX, alignment, anchor in (
+			(AxisSide.Left,  72, 68, 66, 40, TextAlignment.Right, VerticalAnchor.Bottom),
+			(AxisSide.Right, 30, 34, 36, 62, TextAlignment.Left,  VerticalAnchor.Top)
+		):
+			with self.subTest(side=side):
+				axis =   TimeAxis(0, 60, 120, title="time", side=side)
+				shapes = axis._CreateLabels(STYLE, side, 30, 70, axis.ComputeThickness(STYLE))
+				lines =  [shape for shape in shapes if isinstance(shape, LineSegment2D)]
+				texts =  [shape for shape in shapes if isinstance(shape, Text)]
+
+				self.assertEqual(((line, 70), (line, 190)), (lines[0].Start.ToTuple(), lines[0].End.ToTuple()))
+				self.assertEqual(((line, 190), (tickEnd, 190)), (lines[1].Start.ToTuple(), lines[1].End.ToTuple()))
+				self.assertEqual(["0:00", "0:15", "0:30", "0:45", "1:00", "time in m:ss"], [text.Content for text in texts])
+				self.assertEqual([190, 160, 130, 100, 70], [text.Position.Y for text in texts[:-1]])
+				self.assertEqual({(labelX, alignment)}, {(text.Position.X, text.Alignment) for text in texts[:-1]})
+				self.assertEqual((titleX, 130), texts[-1].Position.ToTuple())
+				self.assertEqual((270, anchor), (texts[-1].Rotation, texts[-1].Anchor))
+
+	def test_TimeAxis_Grid_Vertical(self) -> None:
+		lines = TimeAxis(0, 60, 60, side=AxisSide.Left)._CreateGrid(STYLE, 30, 70, 230, 130)
+
+		self.assertEqual(
+			[((30, 130), (230, 130)), ((30, 100), (230, 100)), ((30, 70), (230, 70))],
+			[(line.Start.ToTuple(), line.End.ToTuple()) for line in lines]
+		)
+
+	def test_TimeAxis_Overhang_Vertical(self) -> None:
+		"""The half of a label reaches beyond the end, or the half of a longer title."""
+		self.assertEqual((5, 5), TimeAxis(0, 60, 60, side=AxisSide.Left)._Overhang(STYLE))
+		self.assertEqual((50, 50), TimeAxis(0, 60, 40, title="time since the begin", side=AxisSide.Left)._Overhang(STYLE))
+
 	def test_TimeAxis_Overhang(self) -> None:
 		self.assertEqual((2.5, 5), TimeAxis(0, 60, 200, unit=TimeUnit.Seconds)._Overhang(STYLE))
 		self.assertEqual((50, 50), TimeAxis(0, 60, 40, title="time since the begin")._Overhang(STYLE))
@@ -698,6 +767,30 @@ class DiagramBoxes(Testcase):
 
 	def test_Size_BothSides(self) -> None:
 		self.assertEqual(19 + 2 * 29 + 60, self._Box(AxisSide.Top | AxisSide.Bottom).Size.Height)
+
+	def test_Size_VerticalRange(self) -> None:
+		"""
+		The labels of a vertical time axis need 26, and reach 5 above and below the plot area. The corners are beside them.
+		"""
+		for side in (AxisSide.Top, AxisSide.Bottom):
+			with self.subTest(side=side):
+				box =    DiagramBox((TimeAxis(0, 60, 200, side=side), TimeAxis(0, 60, 60, side=AxisSide.Left)), style=STYLE)
+				canvas = Canvas2D(YAxisDirection.Down)
+				canvas.AddChild(box.Draw())
+				_, vertical, _, corner = canvas.Children[0].Children
+
+				self.assertEqual((26 + 200 + 10, 16 + 60 + 5), (box.Size.Width, box.Size.Height))
+				self.assertEqual((0, 236, 81), (canvas.BoundingBox.MinX, canvas.BoundingBox.MaxX, canvas.BoundingBox.MaxY))
+				self.assertEqual(70, vertical.Children[0].BoundingBox.Height)
+				self.assertEqual(11, corner.Children[0].BoundingBox.Height)
+
+	def test_Draw_LongVerticalTitle(self) -> None:
+		"""A title, which reaches beyond the labels of the horizontal axis, leaves no room for a corner."""
+		axes = (TimeAxis(0, 60, 200), TimeAxis(0, 60, 40, title="time since the begin", side=AxisSide.Left))
+		box =  DiagramBox(axes, style=STYLE)
+
+		self.assertEqual(28 * 5, box.Size.Height)
+		self.assertEqual(3, len(box.Draw().Children))
 
 	def test_Size_Legend(self) -> None:
 		legend = StructureBox("Legend")

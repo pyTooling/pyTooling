@@ -388,6 +388,9 @@ initializer of the diagram, or is created with the diagram as parameter ``parent
 The coordinates of the :attr:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox.PlotArea` begin at its upper left
 corner. The y-axis points down. The sizes of the other areas are computed from their texts.
 
+The title of a category axis is in the corner, like the head of a column. An axis of a range, like a time axis, draws
+its title behind its labels. On a vertical axis, it's read from bottom to top.
+
 .. pytooling:canvas::
    :caption: A schedule of four tasks. The legend is a structure box.
    :show-code:
@@ -513,13 +516,16 @@ Time Axis
 =========
 
 A :class:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis` has a range of times in seconds and a length.
-:meth:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis.Position` converts a time into a coordinate. The axis is drawn
-above the plot area, below it, or on both sides: ``side=AxisSide.Top | AxisSide.Bottom``.
+:meth:`~pyTooling.Cartesian2D.Components.Diagram.RangeAxis.Position` converts a time into a coordinate. The axis is
+drawn above the plot area, below it, or on both sides: ``side=AxisSide.Top | AxisSide.Bottom``.
 
-:meth:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis.ComputeTicks` chooses the ticks:
+With ``side=AxisSide.Left``, ``AxisSide.Right`` or both, the axis is vertical. It begins at its lower end, so a longer
+time is higher.
+
+:meth:`~pyTooling.Cartesian2D.Components.Diagram.RangeAxis.ComputeTicks` chooses the ticks:
 
 * A **primary** tick has a label and a grid line. The smallest round distance is taken, at which the labels don't
-  overlap, but at least 30 points. The width of a label is an estimate, as for each
+  overlap. On a horizontal axis, it's at least 30 points. The width of a label is an estimate, as for each
   :ref:`text <STRUCT/Cartesian2D/Text>`.
 * A **secondary** tick between two primary ones is shorter, and has no label and no grid line. There are secondary ticks
   only, if the style gives them a length, like ``DiagramStyle(secondaryTickLength=2)``. They are left out, if they are
@@ -591,6 +597,24 @@ is drawn as *runtime in min*. The values of the ticks are still in seconds.
        Point2D(0, middle), Point2D(timeAxis.Position(seconds), middle), stroke=Stroke(9, RGBAColor(0, 114, 178)),
        parent=box.PlotArea
      )
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+
+.. pytooling:canvas::
+   :caption: Two time axes: the vertical one shows how long the n-th run took.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, DiagramBox, TimeAxis, TimeUnit
+
+   begins =    TimeAxis(0, 14400, 360, title="begin of the run", unit=TimeUnit.Hours, side=AxisSide.Bottom)
+   durations = TimeAxis(0, 750, 120, title="runtime", side=AxisSide.Left)
+   box =       DiagramBox((begins, durations), title="Runs of a pipeline")
+   points =    (Point2D(begins.Position(begin), durations.Position(duration)) for begin, duration in (
+     (600, 282), (3900, 726), (7200, 431), (11400, 390), (13800, 610)
+   ))
+   Polyline(points, stroke=Stroke(2, RGBAColor(0, 114, 178)), parent=box.PlotArea)
 
    canvas = Canvas2D(YAxisDirection.Down)
    canvas.AddChild(box.Draw())

@@ -32,8 +32,8 @@
 A diagram: axes with ticks and labels, grid lines, titles and a legend around an empty plot area.
 
 A :class:`DiagramBox` draws everything around the data, but doesn't know the data: the caller draws its shapes in the
-plot area. An :class:`Axis` converts a value into a coordinate of the plot area. A :class:`TimeAxis` chooses its ticks,
-and a :class:`CategoryAxis` has a name per category.
+plot area. An :class:`Axis` converts a value into a coordinate of the plot area. A :class:`TimeAxis` chooses its
+ticks, and a :class:`CategoryAxis` has a name per category.
 
 .. code-block:: Python
 
@@ -63,7 +63,7 @@ and a :class:`CategoryAxis` has a name per category.
 from __future__                             import annotations
 
 from enum                                   import Enum, Flag
-from math                                   import ceil, floor, isclose, log10
+from math                                   import ceil, floor, isclose, isfinite, log10
 from typing                                 import ClassVar, Generator, Hashable, Iterable, Optional as Nullable, Self
 
 from pyTooling.Decorators                   import InheritDocString, export, readonly
@@ -177,7 +177,8 @@ class Tick(metaclass=ExtendedType, slots=True):
 	A **primary** tick has a label, and a grid line in the plot area. A **secondary** tick between two primary ones is
 	shorter, and has neither.
 
-	The axis computes its ticks for a style (:meth:`TimeAxis.ComputeTicks`) and doesn't own them, so a tick has no parent.
+	The axis computes its ticks for a style (:meth:`RangeAxis.ComputeTicks`) and doesn't own them, so a tick has no
+	parent.
 
 	It can't be changed after creation.
 	"""
@@ -263,8 +264,10 @@ class Axis(metaclass=ExtendedType, slots=True):
 	Abstract base-class of a diagram's axis.
 
 	An axis has a :attr:`Length`, and a method ``Position``, which converts a value into a coordinate from 0 to this
-	length. A horizontal axis is counted from left to right, a vertical one from top to bottom. The :attr:`Unit` of its
-	values is drawn behind the title, like *runtime in min*.
+	length. The coordinates of a horizontal axis are counted from left to right, those of a vertical one from top to
+	bottom. The :attr:`Unit` of its values is drawn behind the title, like *runtime in min*.
+
+	The :attr:`Side` says, if the axis is horizontal or vertical (:attr:`IsHorizontal`).
 
 	An axis belongs to one diagram, its :attr:`Parent`. It's added to the diagram either by creating it with parameter
 	``parent``, or by giving it to the diagram's initializer.
@@ -295,6 +298,9 @@ class Axis(metaclass=ExtendedType, slots=True):
 		:param parent:      Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError: If parameter 'side' is None.
 		:raises TypeError:  If parameter 'side' is not of type :class:`AxisSide`.
+		:raises ValueError: If parameter 'side' is neither horizontal nor vertical. |br|
+		                    Use ``AxisSide.Top``, ``AxisSide.Bottom`` or both, or use ``AxisSide.Left``,
+		                    ``AxisSide.Right`` or both.
 		:raises TypeError:  If parameter 'title' is not of type :class:`str`.
 		:raises ValueError: If parameter 'title' is empty.
 		:raises ValueError: If parameter 'hasGrid' is None.
@@ -306,6 +312,14 @@ class Axis(metaclass=ExtendedType, slots=True):
 		elif not isinstance(side, AxisSide):
 			ex = TypeError("Parameter 'side' is not of type 'AxisSide'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(side)}'.")
+			raise ex
+		elif side == AxisSide(0) or not any(side in pair for pair in (
+			AxisSide.Top | AxisSide.Bottom,
+			AxisSide.Left | AxisSide.Right
+		)):
+			ex = ValueError("Parameter 'side' is neither horizontal nor vertical.")
+			ex.add_note(f"Got value '{side}'.")
+			ex.add_note("Use 'AxisSide.Top', 'AxisSide.Bottom' or both, or use 'AxisSide.Left', 'AxisSide.Right' or both.")
 			raise ex
 
 		if title is not None:
@@ -338,9 +352,18 @@ class Axis(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to access the sides of the plot area, at which the axis is drawn (:attr:`_side`).
 
-		:returns: One or several sides.
+		:returns: One side, or two opposite sides.
 		"""
 		return self._side
+
+	@readonly
+	def IsHorizontal(self) -> bool:
+		"""
+		Read-only property to return, if the axis is horizontal (:attr:`_side`).
+
+		:returns: ``True`` for an axis at the top or bottom, ``False`` for an axis on the left or right.
+		"""
+		return self._side in AxisSide.Top | AxisSide.Bottom
 
 	@readonly
 	def Title(self) -> Nullable[str]:
@@ -420,9 +443,13 @@ class Axis(metaclass=ExtendedType, slots=True):
 		:returns:     A 2-tuple consisting of:
 
 		              * The distance at the left or upper end.
-		              * The distance at the right or lower end. By default, both are 0.
+		              * The distance at the right or lower end. By default, both are 0, if the title fits.
 		"""
-		return 0.0, 0.0
+		if self._CornerCaption() is not None or (caption := self._Caption()) is None:
+			return 0.0, 0.0
+
+		overhang = max(0.0, (self._TextWidth(caption, style._smallFont) - self.Length) / 2)
+		return overhang, overhang
 
 	@abstractmethod
 	def _CreateLabels(
@@ -465,6 +492,37 @@ class Axis(metaclass=ExtendedType, slots=True):
 
 		return f"{self._title} in {unit}"
 
+	def _CornerCaption(self) -> Nullable[str]:
+		"""
+		Return the text describing the axis, if it's drawn in the corner beside the labels of the crossing axis.
+
+		:returns: The text, or ``None``, if the axis draws it itself. By default, an axis draws it behind its labels.
+		"""
+		return None
+
+	def _CreateCaption(self, caption: str, style: DiagramStyle, side: AxisSide, left: float, top: float) -> Text[float]:
+		"""
+		Create the title of the axis at its middle. The title of a vertical axis is read from bottom to top.
+
+		:param caption: The title with the unit.
+		:param style:   The style of the diagram.
+		:param side:    The side, a single one.
+		:param left:    Left side of the plot area, or for a vertical axis the side of the title facing the labels.
+		:param top:     Upper side of the plot area, or for a horizontal axis the side of the title facing the labels.
+		:returns:       A new text.
+		"""
+		if self.IsHorizontal:
+			position = Point2D(left + self.Length / 2, top)
+			rotation = 0
+		else:
+			position = Point2D(left, top + self.Length / 2)
+			rotation = -90
+
+		return Text(
+			position, caption, font=style._smallFont, fill=style._mutedFill, alignment=TextAlignment.Center,
+			anchor=VerticalAnchor.Bottom if side in AxisSide.Top | AxisSide.Left else VerticalAnchor.Top, rotation=rotation
+		)
+
 	@staticmethod
 	def _CreateArea(minX: float, minY: float, maxX: float, maxY: float, fill: Nullable[Fill] = None) -> Rectangle[float]:
 		"""
@@ -492,16 +550,394 @@ class Axis(metaclass=ExtendedType, slots=True):
 
 
 @export
-class TimeAxis(Axis):
+@abstractclass
+class RangeAxis(Axis):
 	"""
-	A horizontal axis of times in seconds.
+	Abstract base-class of an axis of numbers between a begin and an end, like a :class:`TimeAxis`.
 
-	It chooses the distance of its ticks (:meth:`ComputeTicks`): round in hours, minutes or seconds, and far enough apart,
-	so the labels don't overlap. With a :class:`TimeUnit`, the labels are plain numbers, and the distances are round in
-	this unit. Without one, a label is written as ``m:ss``, or as ``h:mm:ss`` on an axis reaching one hour.
+	A horizontal axis begins at its left end, and a vertical one at its lower end.
+
+	The axis chooses the distance of its ticks (:meth:`ComputeTicks`): round, and far enough apart, so the labels don't
+	overlap. A derived class formats a value as label in :meth:`_FormatLabel`, and can have further round distances in
+	:meth:`_IterateSteps`.
 	"""
 
-	_STEPS:             ClassVar[tuple[tuple[int, float], ...]] = (
+	_DECIMAL_STEPS:      ClassVar[tuple[tuple[int, int], ...]] = (
+		(10, 2),
+		(20, 5),
+		(50, 10)
+	)                                             #: Distances of primary and secondary ticks, times a power of ten.
+	_LABEL_GAP:          ClassVar[float] = 2.0    #: Distance of a label from its tick.
+	_PRIMARY_DISTANCE:   ClassVar[float] = 30.0   #: Smallest distance of two primary ticks of a horizontal axis.
+	_SECONDARY_DISTANCE: ClassVar[float] = 4.0    #: Smallest distance of two secondary ticks.
+
+	_begin:  float  #: Value at the left or lower end.
+	_end:    float  #: Value at the right or upper end.
+	_length: float  #: Length of the axis.
+
+	def __init__(
+		self,
+		begin:   float,
+		end:     float,
+		length:  float,
+		side:    AxisSide,
+		title:   Nullable[str] = None,
+		*,
+		hasGrid: bool = True,
+		parent:  Nullable[DiagramBox] = None
+	) -> None:
+		"""
+		Initializes the range and the length of an axis; the derived class registers itself in its parent.
+
+		:param begin:       Value at the left or lower end.
+		:param end:         Value at the right or upper end.
+		:param length:      Length of the axis, which is the width or height of the plot area.
+		:param side:        Sides of the plot area, at which the axis is drawn.
+		:param title:       Optional, title of the axis. Default: ``None``, no title.
+		:param hasGrid:     Optional, ``False`` leaves out the grid lines at the primary ticks. Default: ``True``.
+		:param parent:      Optional, the diagram this axis is added to. Default: ``None``, no parent.
+		:raises ValueError: If parameter 'begin' is None.
+		:raises TypeError:  If parameter 'begin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'begin' isn't finite.
+		:raises ValueError: If parameter 'end' is None.
+		:raises TypeError:  If parameter 'end' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'end' isn't finite.
+		:raises ValueError: If parameter 'end' isn't greater than parameter 'begin'.
+		:raises ValueError: If parameter 'length' is None.
+		:raises TypeError:  If parameter 'length' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'length' isn't finite.
+		:raises ValueError: If parameter 'length' isn't positive.
+		:raises ValueError: If parameter 'side' is None.
+		:raises TypeError:  If parameter 'side' is not of type :class:`AxisSide`.
+		:raises ValueError: If parameter 'side' is neither horizontal nor vertical.
+		:raises TypeError:  If parameter 'title' is not of type :class:`str`.
+		:raises ValueError: If parameter 'title' is empty.
+		:raises ValueError: If parameter 'hasGrid' is None.
+		:raises TypeError:  If parameter 'hasGrid' is not of type :class:`bool`.
+		:raises TypeError:  If parameter 'parent' is not of type :class:`DiagramBox`.
+		"""
+		super().__init__(side, title, hasGrid=hasGrid, parent=parent)
+
+		for name, number in (
+			("begin",  begin),
+			("end",    end),
+			("length", length)
+		):
+			if number is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(number, (int, float)):
+				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(number)}'.")
+				raise ex
+			elif not isfinite(number):
+				ex = ValueError(f"Parameter '{name}' isn't finite.")
+				ex.add_note(f"Got value '{number}'.")
+				raise ex
+
+		if end <= begin:
+			ex = ValueError("Parameter 'end' isn't greater than parameter 'begin'.")
+			ex.add_note(f"Got begin '{begin}' and end '{end}'.")
+			raise ex
+
+		if length <= 0:
+			ex = ValueError("Parameter 'length' isn't positive.")
+			ex.add_note(f"Got value '{length}'.")
+			raise ex
+
+		self._begin =  begin
+		self._end =    end
+		self._length = length
+
+	@readonly
+	def Begin(self) -> float:
+		"""
+		Read-only property to access the value at the left or lower end (:attr:`_begin`).
+
+		:returns: The value.
+		"""
+		return self._begin
+
+	@readonly
+	def End(self) -> float:
+		"""
+		Read-only property to access the value at the right or upper end (:attr:`_end`).
+
+		:returns: The value.
+		"""
+		return self._end
+
+	@readonly
+	def Length(self) -> float:
+		"""
+		Read-only property to access the length of the axis: the width or height of the plot area (:attr:`_length`).
+
+		:returns: The length.
+		"""
+		return self._length
+
+	def Position(self, value: float) -> float:
+		"""
+		Convert a value into a coordinate of the plot area.
+
+		:param value:       The value. A value outside of the axis gives a coordinate outside of the plot area.
+		:returns:           The distance from the left side of the plot area, or from the upper side for a vertical axis.
+		:raises ValueError: If parameter 'value' is None.
+		:raises TypeError:  If parameter 'value' is not of type :class:`float` or :class:`int`.
+		"""
+		if value is None:
+			raise ValueError("Parameter 'value' is None.")
+		elif not isinstance(value, (int, float)):
+			ex = TypeError("Parameter 'value' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
+			raise ex
+
+		distance = value - self._begin if self.IsHorizontal else self._end - value
+		return distance / (self._end - self._begin) * self._length
+
+	def ComputeTicks(self, style: DiagramStyle) -> tuple[Tick, ...]:
+		"""
+		Compute the primary and secondary ticks.
+
+		For the primary ticks, the smallest round distance is taken, at which their labels don't overlap. On a horizontal
+		axis, it's at least 30 points.
+
+		Each distance of the primary ticks has one of the secondary ticks, e.g. a secondary tick every 2 seconds for a
+		primary tick every 10 seconds. Secondary ticks are left out, if they are closer than 4 points, or if the style gives
+		them no length.
+
+		:param style:       The style of the diagram.
+		:returns:           A tuple containing the primary and secondary ticks, in the order of their values.
+		:raises ValueError: If parameter 'style' is None.
+		:raises TypeError:  If parameter 'style' is not of type
+		                    :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
+		"""
+		if style is None:
+			raise ValueError("Parameter 'style' is None.")
+		elif not isinstance(style, DiagramStyle):
+			ex = TypeError("Parameter 'style' is not of type 'DiagramStyle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
+			raise ex
+
+		step, distance, digits = self._ChooseStep(style)
+		unit =  self._UnitSize()
+		begin = self._begin / unit
+		end =   self._end / unit
+		if style._secondaryTickLength == 0 or distance / (end - begin) * self._length < self._SECONDARY_DISTANCE:
+			distance = step
+
+		# the tolerance keeps a tick at the end of the axis, if the division isn't exact
+		first =    ceil(begin / distance - 1e-6)
+		last =     floor(end / distance + 1e-6)
+		count =    round(step / distance)
+		decimals = 6 - floor(log10(distance))
+		ticks =    []
+		for index in range(first, last + 1):
+			number = round(index * distance, decimals)
+			value =  number * unit
+			label =  self._FormatLabel(number, digits) if index % count == 0 else None
+			ticks.append(Tick(self.Position(value), value, label))
+
+		return tuple(ticks)
+
+	@InheritDocString(Axis)
+	def ComputeThickness(self, style: DiagramStyle) -> float:
+		if style is None:
+			raise ValueError("Parameter 'style' is None.")
+		elif not isinstance(style, DiagramStyle):
+			ex = TypeError("Parameter 'style' is not of type 'DiagramStyle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
+			raise ex
+
+		thickness = self._CaptionDistance(style)
+		if self._Caption() is None:
+			return thickness - self._CaptionGap(style)
+
+		return thickness + style._smallFont._size
+
+	@InheritDocString(Axis)
+	def _LabelDistance(self, style: DiagramStyle) -> float:
+		return max(style._primaryTickLength, style._secondaryTickLength) + self._LABEL_GAP
+
+	def _CaptionGap(self, style: DiagramStyle) -> float:
+		"""
+		Compute the distance between the labels and the title.
+
+		:param style: The style of the diagram.
+		:returns:     The distance.
+		"""
+		return style._padding / 2 if self.IsHorizontal else style._padding
+
+	def _CaptionDistance(self, style: DiagramStyle) -> float:
+		"""
+		Compute the distance of the title from the side of the plot area: the labels are between them.
+
+		:param style: The style of the diagram.
+		:returns:     The distance.
+		"""
+		if self.IsHorizontal:
+			size = style._smallFont._size
+		else:
+			widths = [self._TextWidth(tick._label, style._smallFont) for tick in self.ComputeTicks(style) if tick.IsPrimary]
+			size =   max(widths, default=0.0)
+
+		return self._LabelDistance(style) + size + self._CaptionGap(style)
+
+	@InheritDocString(Axis)
+	def _Overhang(self, style: DiagramStyle) -> tuple[float, float]:
+		first, last = super()._Overhang(style)
+		for tick in self.ComputeTicks(style):
+			if tick._label is not None:
+				half =  (self._TextWidth(tick._label, style._smallFont) if self.IsHorizontal else style._smallFont._size) / 2
+				first = max(first, half - tick._position)
+				last =  max(last, half + tick._position - self._length)
+
+		return first, last
+
+	@InheritDocString(Axis)
+	def _CreateLabels(
+		self, style: DiagramStyle, side: AxisSide, left: float, top: float, thickness: float
+	) -> list[Element2D[float]]:
+		isHorizontal = self.IsHorizontal
+		isFirst =      side in AxisSide.Top | AxisSide.Left
+		direction =    -1 if isFirst else 1
+		line =         (top if isHorizontal else left) + (thickness if isFirst else 0)
+		ticks =        self.ComputeTicks(style)
+
+		def at(along: float, across: float) -> Point2D[float]:
+			"""
+			Nested function converting a position on the axis into a point.
+
+			:param along:  Coordinate in the plot area.
+			:param across: Distance from the axis' line, away from the plot area.
+			:returns:      A new point.
+			"""
+			if isHorizontal:
+				return Point2D(left + along, line + direction * across)
+
+			return Point2D(line + direction * across, top + along)
+
+		shapes: list[Element2D[float]] = []
+		if style._axisLine is not None:
+			shapes.append(LineSegment2D(at(0, 0), at(self._length, 0), stroke=style._axisLine))
+			for tick in ticks:
+				length = style._secondaryTickLength if tick._label is None else style._primaryTickLength
+				if length > 0:
+					shapes.append(LineSegment2D(at(tick._position, 0), at(tick._position, length), stroke=style._axisLine))
+
+		if isHorizontal:
+			alignment = TextAlignment.Center
+			anchor =    VerticalAnchor.Bottom if isFirst else VerticalAnchor.Top
+		else:
+			alignment = TextAlignment.Right if isFirst else TextAlignment.Left
+			anchor =    VerticalAnchor.Middle
+
+		distance = self._LabelDistance(style)
+		for tick in ticks:
+			if tick._label is not None:
+				shapes.append(Text(
+					at(tick._position, distance), tick._label, font=style._smallFont, fill=style._textFill, alignment=alignment,
+					anchor=anchor
+				))
+
+		if (caption := self._Caption()) is not None:
+			position = at(0, self._CaptionDistance(style))
+			shapes.append(self._CreateCaption(caption, style, side, position._x, position._y))
+
+		return shapes
+
+	@InheritDocString(Axis)
+	def _CreateGrid(
+		self, style: DiagramStyle, left: float, top: float, right: float, bottom: float
+	) -> list[Element2D[float]]:
+		if style._gridLine is None:
+			return []
+
+		positions = [tick._position for tick in self.ComputeTicks(style) if tick._label is not None]
+		if self.IsHorizontal:
+			lines = [(Point2D(left + position, top), Point2D(left + position, bottom)) for position in positions]
+		else:
+			lines = [(Point2D(left, top + position), Point2D(right, top + position)) for position in positions]
+
+		return [LineSegment2D(start, end, stroke=style._gridLine) for start, end in lines]
+
+	def _UnitSize(self) -> float:
+		"""
+		Return the size of the unit, in which the labels are written, and in which the ticks are round.
+
+		:returns: The value of one unit. By default, it's 1, so the labels are the values.
+		"""
+		return 1
+
+	def _ChooseStep(self, style: DiagramStyle) -> tuple[float, float, int]:
+		"""
+		Choose the smallest round distance of the primary ticks, at which their labels don't overlap.
+
+		:param style: The style of the diagram.
+		:returns:     A 3-tuple consisting of:
+
+		              * The distance of the primary ticks in the unit of the labels.
+		              * The distance of the secondary ticks.
+		              * The number of decimals of a label. It's negative, if the distance is a multiple of a power of ten.
+		"""
+		unit =   self._UnitSize()
+		begin =  self._begin / unit
+		end =    self._end / unit
+		factor = self._length / (end - begin)
+		font =   style._smallFont
+		room =   font._size + 2 * style._padding
+		for step, distance, digits in self._IterateSteps(1 / factor):
+			if self.IsHorizontal:
+				widest = max(self._TextWidth(self._FormatLabel(number, digits), font) for number in (begin, end))
+				room =   max(widest + 2 * style._padding, self._PRIMARY_DISTANCE)
+
+			if step * factor >= room:
+				break
+
+		return step, distance, digits
+
+	def _IterateSteps(self, smallest: float) -> Generator[tuple[float, float, int], None, None]:
+		"""
+		Iterate the round distances of two ticks, without an end.
+
+		:param smallest: Smallest useful distance in the unit of the labels.
+		:returns:        A generator of 3-tuples in ascending order, each consisting of:
+
+		                 * The distance of the primary ticks.
+		                 * The distance of the secondary ticks.
+		                 * The number of decimals, which the labels of the primary ticks need. It's negative, if the
+		                   distance is a multiple of a power of ten.
+		"""
+		exponent = floor(log10(smallest))
+		while True:
+			for step, distance in self._DECIMAL_STEPS:
+				yield float(f"{step}e{exponent - 1}"), float(f"{distance}e{exponent - 1}"), -exponent
+
+			exponent += 1
+
+	@abstractmethod
+	def _FormatLabel(self, number: float, digits: int) -> str:
+		"""
+		Format a number as the label of a tick.
+
+		:param number: The number in the unit of the labels.
+		:param digits: Number of decimals. It's negative, if all labels are multiples of a power of ten.
+		:returns:      The label.
+		"""
+
+
+@export
+class TimeAxis(RangeAxis):
+	"""
+	An axis of times in seconds, horizontal by default.
+
+	The distances of its ticks are 1, 2, 5, 10, 15 or 30 seconds or minutes, 1, 2, 4, 6 or 12 hours, or 1, 2, 5, 10, 20
+	days and so on. Parts of a second are 1, 2, 5, 10, 20 and so on. A label is written as ``m:ss``, or as ``h:mm:ss`` on
+	an axis reaching one hour.
+
+	With a :class:`TimeUnit`, the labels are plain numbers, and the distances are 1, 2, 5, 10, 20 and so on in this unit.
+	"""
+
+	_STEPS: ClassVar[tuple[tuple[int, float], ...]] = (
 		(1,     0.2),
 		(2,     0.5),
 		(5,     1),
@@ -520,20 +956,9 @@ class TimeAxis(Axis):
 		(21600, 3600),
 		(43200, 7200),
 		(86400, 21600)
-	)                                             #: Distances of primary and of secondary ticks up to a day, in seconds.
-	_DECIMAL_STEPS:     ClassVar[tuple[tuple[int, int], ...]] = (
-		(10, 2),
-		(20, 5),
-		(50, 10)
-	)                                             #: The same for plain numbers, to be multiplied by a power of ten.
-	_DAY:               ClassVar[int] =   86400   #: Seconds of a day.
-	_LABEL_GAP:         ClassVar[float] = 2.0     #: Distance of a label from its tick.
-	_PRIMARY_DISTANCE:   ClassVar[float] = 30.0   #: Smallest distance of two primary ticks, if their labels are short.
-	_SECONDARY_DISTANCE: ClassVar[float] = 4.0    #: Smallest distance of two secondary ticks.
+	)                              #: Distances of primary and of secondary ticks up to a day, in seconds.
+	_DAY:   ClassVar[int] = 86400  #: Seconds of a day.
 
-	_begin:    float                #: Time at the left end in seconds.
-	_end:      float                #: Time at the right end in seconds.
-	_length:   float                #: Length of the axis.
 	_timeUnit: Nullable[_TimeUnit]  #: Unit of the labels, or ``None`` for minutes and seconds in one label.
 
 	def __init__(
@@ -551,103 +976,49 @@ class TimeAxis(Axis):
 		"""
 		Initializes a time axis from its range and length.
 
-		:param begin:               Time at the left end in seconds.
-		:param end:                 Time at the right end in seconds.
-		:param length:              Length of the axis, which is the width of the plot area.
+		:param begin:               Time at the left or lower end in seconds.
+		:param end:                 Time at the right or upper end in seconds.
+		:param length:              Length of the axis, which is the width or height of the plot area.
 		:param title:               Optional, title of the axis. Default: ``None``, no title.
 		:param unit:                Optional, unit of the labels, which are plain numbers then. Default: ``None``, labels as
 		                            ``m:ss`` or ``h:mm:ss``.
-		:param side:                Optional, sides of the plot area, at which the axis is drawn: at the top, at the bottom,
-		                            or both. Default: ``AxisSide.Top``.
+		:param side:                Optional, sides of the plot area, at which the axis is drawn: one side, or two opposite
+		                            ones. Default: ``AxisSide.Top``.
 		:param hasGrid:             Optional, ``False`` leaves out the grid lines at the primary ticks. Default: ``True``.
 		:param parent:              Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError:         If parameter 'begin' is None.
 		:raises TypeError:          If parameter 'begin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'begin' isn't finite.
 		:raises ValueError:         If parameter 'end' is None.
 		:raises TypeError:          If parameter 'end' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'end' isn't finite.
 		:raises ValueError:         If parameter 'end' isn't greater than parameter 'begin'.
 		:raises ValueError:         If parameter 'length' is None.
 		:raises TypeError:          If parameter 'length' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'length' isn't finite.
 		:raises ValueError:         If parameter 'length' isn't positive.
 		:raises TypeError:          If parameter 'title' is not of type :class:`str`.
 		:raises ValueError:         If parameter 'title' is empty.
 		:raises TypeError:          If parameter 'unit' is not of type :class:`TimeUnit`.
 		:raises ValueError:         If parameter 'side' is None.
 		:raises TypeError:          If parameter 'side' is not of type :class:`AxisSide`.
-		:raises ValueError:         If parameter 'side' isn't a combination of ``AxisSide.Top`` and ``AxisSide.Bottom``.
+		:raises ValueError:         If parameter 'side' is neither horizontal nor vertical.
 		:raises ValueError:         If parameter 'hasGrid' is None.
 		:raises TypeError:          If parameter 'hasGrid' is not of type :class:`bool`.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`DiagramBox`.
 		:raises DuplicateAxisError: If parameter 'parent' has an axis at one of the sides already.
 		"""
-		super().__init__(side, title, hasGrid=hasGrid, parent=parent)
-
-		for name, number in (
-			("begin",  begin),
-			("end",    end),
-			("length", length)
-		):
-			if number is None:
-				raise ValueError(f"Parameter '{name}' is None.")
-			elif not isinstance(number, (int, float)):
-				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(number)}'.")
-				raise ex
-
-		if end <= begin:
-			ex = ValueError("Parameter 'end' isn't greater than parameter 'begin'.")
-			ex.add_note(f"Got begin '{begin}' and end '{end}'.")
-			raise ex
-
-		if length <= 0:
-			ex = ValueError("Parameter 'length' isn't positive.")
-			ex.add_note(f"Got value '{length}'.")
-			raise ex
+		super().__init__(begin, end, length, side, title, hasGrid=hasGrid, parent=parent)
 
 		if unit is not None and not isinstance(unit, TimeUnit):
 			ex = TypeError("Parameter 'unit' is not of type 'TimeUnit'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(unit)}'.")
 			raise ex
 
-		if side == AxisSide(0) or side not in AxisSide.Top | AxisSide.Bottom:
-			ex = ValueError("Parameter 'side' isn't a combination of 'AxisSide.Top' and 'AxisSide.Bottom'.")
-			ex.add_note(f"Got value '{side}'.")
-			raise ex
-
-		self._begin =    begin
-		self._end =      end
-		self._length =   length
 		self._timeUnit = unit
 
 		if parent is not None:
 			parent._AddAxis(self)
-
-	@readonly
-	def Begin(self) -> float:
-		"""
-		Read-only property to access the time at the left end (:attr:`_begin`).
-
-		:returns: The time in seconds.
-		"""
-		return self._begin
-
-	@readonly
-	def End(self) -> float:
-		"""
-		Read-only property to access the time at the right end (:attr:`_end`).
-
-		:returns: The time in seconds.
-		"""
-		return self._end
-
-	@readonly
-	def Length(self) -> float:
-		"""
-		Read-only property to access the length of the axis, which is the width of the plot area (:attr:`_length`).
-
-		:returns: The length.
-		"""
-		return self._length
 
 	@readonly
 	def TimeUnit(self) -> Nullable[_TimeUnit]:
@@ -670,166 +1041,6 @@ class TimeAxis(Axis):
 
 		return "h:mm:ss" if self._HasHours() else "m:ss"
 
-	def Position(self, seconds: float) -> float:
-		"""
-		Convert a time into a coordinate of the plot area.
-
-		:param seconds:     The time in seconds. A time outside of the axis gives a coordinate outside of the plot area.
-		:returns:           The distance from the left side of the plot area.
-		:raises ValueError: If parameter 'seconds' is None.
-		:raises TypeError:  If parameter 'seconds' is not of type :class:`float` or :class:`int`.
-		"""
-		if seconds is None:
-			raise ValueError("Parameter 'seconds' is None.")
-		elif not isinstance(seconds, (int, float)):
-			ex = TypeError("Parameter 'seconds' is not of type 'float' or 'int'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(seconds)}'.")
-			raise ex
-
-		return (seconds - self._begin) / (self._end - self._begin) * self._length
-
-	def ComputeTicks(self, style: DiagramStyle) -> tuple[Tick, ...]:
-		"""
-		Compute the primary and secondary ticks.
-
-		For the primary ticks, the smallest round distance is taken, at which their labels don't overlap, but at least 30
-		points. It's 1, 2, 5, 10, 15 or 30 seconds or minutes, 1, 2, 4, 6 or 12 hours, or 1, 2, 5, 10, 20 days and so on.
-		With a unit, and for parts of a second, it's 1, 2, 5, 10, 20 and so on.
-
-		Each distance of the primary ticks has one of the secondary ticks, e.g. a secondary tick every 2 seconds for a
-		primary tick every 10 seconds. Secondary ticks are left out, if they are closer than 4 points, or if the style gives
-		them no length.
-
-		:param style:       The style of the diagram.
-		:returns:           A tuple containing the primary and secondary ticks from left to right.
-		:raises ValueError: If parameter 'style' is None.
-		:raises TypeError:  If parameter 'style' is not of type
-		                    :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
-		"""
-		if style is None:
-			raise ValueError("Parameter 'style' is None.")
-		elif not isinstance(style, DiagramStyle):
-			ex = TypeError("Parameter 'style' is not of type 'DiagramStyle'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
-			raise ex
-
-		unit =   1 if self._timeUnit is None else self._timeUnit._seconds
-		begin =  self._begin / unit
-		end =    self._end / unit
-		factor = self._length / (end - begin)
-		font =   style._smallFont
-		for step, distance, digits in self._IterateSteps(1 / factor):
-			widest = max(self._TextWidth(self._FormatTime(time, digits), font) for time in (begin, end))
-			if step * factor >= max(widest + 2 * style._padding, self._PRIMARY_DISTANCE):
-				break
-
-		if style._secondaryTickLength == 0 or distance * factor < self._SECONDARY_DISTANCE:
-			distance = step
-
-		# the tolerance keeps a tick at the end of the axis, if the division isn't exact
-		first = ceil(begin / distance - 1e-6)
-		last =  floor(end / distance + 1e-6)
-		count = round(step / distance)
-		ticks = []
-		for index in range(first, last + 1):
-			time =    round(index * distance, 12)
-			seconds = time * unit
-			label =   self._FormatTime(time, digits) if index % count == 0 else None
-			ticks.append(Tick(self.Position(seconds), seconds, label))
-
-		return tuple(ticks)
-
-	@InheritDocString(Axis)
-	def ComputeThickness(self, style: DiagramStyle) -> float:
-		if style is None:
-			raise ValueError("Parameter 'style' is None.")
-		elif not isinstance(style, DiagramStyle):
-			ex = TypeError("Parameter 'style' is not of type 'DiagramStyle'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
-			raise ex
-
-		size =      style._smallFont._size
-		thickness = self._LabelDistance(style) + size
-		if self._Caption() is not None:
-			thickness += style._padding / 2 + size
-
-		return thickness
-
-	@InheritDocString(Axis)
-	def _LabelDistance(self, style: DiagramStyle) -> float:
-		return max(style._primaryTickLength, style._secondaryTickLength) + self._LABEL_GAP
-
-	@InheritDocString(Axis)
-	def _Overhang(self, style: DiagramStyle) -> tuple[float, float]:
-		left =  0.0
-		right = 0.0
-		if (caption := self._Caption()) is not None:
-			left = right = max(0.0, (self._TextWidth(caption, style._smallFont) - self._length) / 2)
-
-		ticks = [tick for tick in self.ComputeTicks(style) if tick._label is not None]
-		if len(ticks) > 0:
-			first = ticks[0]
-			last =  ticks[-1]
-			left =  max(left, self._TextWidth(first._label, style._smallFont) / 2 - first._position)
-			right = max(right, self._TextWidth(last._label, style._smallFont) / 2 + last._position - self._length)
-
-		return left, right
-
-	@InheritDocString(Axis)
-	def _CreateLabels(
-		self, style: DiagramStyle, side: AxisSide, left: float, top: float, thickness: float
-	) -> list[Element2D[float]]:
-		if side is AxisSide.Top:
-			direction = -1
-			anchor =    VerticalAnchor.Bottom
-			line =      top + thickness
-		else:
-			direction = 1
-			anchor =    VerticalAnchor.Top
-			line =      top
-
-		ticks = self.ComputeTicks(style)
-
-		shapes: list[Element2D[float]] = []
-		if style._axisLine is not None:
-			shapes.append(LineSegment2D(Point2D(left, line), Point2D(left + self._length, line), stroke=style._axisLine))
-			for tick in ticks:
-				length = style._secondaryTickLength if tick._label is None else style._primaryTickLength
-				if length > 0:
-					x = left + tick._position
-					shapes.append(LineSegment2D(Point2D(x, line), Point2D(x, line + direction * length), stroke=style._axisLine))
-
-		y = line + direction * self._LabelDistance(style)
-		for tick in ticks:
-			if tick._label is not None:
-				shapes.append(Text(
-					Point2D(left + tick._position, y), tick._label, font=style._smallFont, fill=style._textFill,
-					alignment=TextAlignment.Center, anchor=anchor
-				))
-
-		if (caption := self._Caption()) is not None:
-			y += direction * (style._smallFont._size + style._padding / 2)
-			shapes.append(Text(
-				Point2D(left + self._length / 2, y), caption, font=style._smallFont, fill=style._mutedFill,
-				alignment=TextAlignment.Center, anchor=anchor
-			))
-
-		return shapes
-
-	@InheritDocString(Axis)
-	def _CreateGrid(
-		self, style: DiagramStyle, left: float, top: float, right: float, bottom: float
-	) -> list[Element2D[float]]:
-		if style._gridLine is None:
-			return []
-
-		return [
-			LineSegment2D(
-				Point2D(left + tick._position, top), Point2D(left + tick._position, bottom), stroke=style._gridLine
-			)
-			for tick in self.ComputeTicks(style) if tick._label is not None
-		]
-
 	@InheritDocString(Axis)
 	def _Caption(self) -> Nullable[str]:
 		if self._title is None and self._timeUnit is not None:
@@ -837,55 +1048,40 @@ class TimeAxis(Axis):
 
 		return super()._Caption()
 
+	@InheritDocString(RangeAxis)
+	def _UnitSize(self) -> float:
+		return 1 if self._timeUnit is None else self._timeUnit._seconds
+
+	@InheritDocString(RangeAxis)
 	def _IterateSteps(self, smallest: float) -> Generator[tuple[float, float, int], None, None]:
-		"""
-		Iterate the round distances of two ticks, without an end.
-
-		:param smallest: Smallest useful distance in the unit of the labels, or in seconds without a unit.
-		:returns:        A generator of 3-tuples in ascending order, each consisting of:
-
-		                 * The distance of the primary ticks.
-		                 * The distance of the secondary ticks.
-		                 * The number of decimals, which the labels of the primary ticks need.
-		"""
-		exponent = floor(log10(smallest))
-		factor =   1
-		if self._timeUnit is None:
-			for power in range(exponent, 0):
-				for step, distance in self._DECIMAL_STEPS:
-					yield float(f"{step}e{power - 1}"), float(f"{distance}e{power - 1}"), -power
-
-			for step, distance in self._STEPS:
-				yield step, distance, 0
-
-			exponent = 0
-			factor =   self._DAY
-
-		while True:
-			for step, distance in self._DECIMAL_STEPS:
-				yield (
-					float(f"{step}e{exponent - 1}") * factor, float(f"{distance}e{exponent - 1}") * factor, max(0, -exponent)
-				)
-
-			exponent += 1
-
-	def _FormatTime(self, time: float, digits: int) -> str:
-		"""
-		Format a time as the label of a tick.
-
-		:param time:   The time in the unit of the labels, or in seconds without a unit.
-		:param digits: Number of decimals.
-		:returns:      The time as plain number, or as ``m:ss`` or ``h:mm:ss`` without a unit, followed by the decimals.
-		"""
 		if self._timeUnit is not None:
-			return f"{time:.{digits}f}"
+			yield from super()._IterateSteps(smallest)
+			return
+
+		for step, distance, digits in super()._IterateSteps(smallest):
+			if step >= 1:
+				break
+
+			yield step, distance, digits
+
+		for step, distance in self._STEPS:
+			yield step, distance, 0
+
+		for step, distance, _ in super()._IterateSteps(1):
+			yield step * self._DAY, distance * self._DAY, 0
+
+	@InheritDocString(RangeAxis)
+	def _FormatLabel(self, number: float, digits: int) -> str:
+		digits = max(0, digits)
+		if self._timeUnit is not None:
+			return f"{number:.{digits}f}"
 
 		scale = 10 ** digits
-		total = round(abs(time) * scale)
+		total = round(abs(number) * scale)
 
 		whole, fraction =    divmod(total, scale)
 		minutes, remaining = divmod(whole, 60)
-		label =              "-" if time < 0 and total > 0 else ""
+		label =              "-" if number < 0 and total > 0 else ""
 		if self._HasHours():
 			label += f"{minutes // 60}:{minutes % 60:02d}:{remaining:02d}"
 		else:
@@ -1133,7 +1329,7 @@ class CategoryAxis(Axis):
 			ex.add_note(f"Got type '{getFullyQualifiedName(categories)}'.")
 			raise ex
 
-		if side == AxisSide(0) or side not in AxisSide.Left | AxisSide.Right:
+		if self.IsHorizontal:
 			ex = ValueError("Parameter 'side' isn't a combination of 'AxisSide.Left' and 'AxisSide.Right'.")
 			ex.add_note(f"Got value '{side}'.")
 			raise ex
@@ -1222,13 +1418,17 @@ class CategoryAxis(Axis):
 			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
 			raise ex
 
-		width = 0.0 if self._title is None else self._TextWidth(self._title, style._smallFont)
+		width = 0.0 if (caption := self._CornerCaption()) is None else self._TextWidth(caption, style._smallFont)
 		for category in self._categories:
 			textStyle = category._style
 			font =      style._font if textStyle is None or textStyle._font is None else textStyle._font
 			width =     max(width, category._depth * style._indentation + self._TextWidth(category._name, font))
 
 		return width + 2 * style._padding
+
+	@InheritDocString(Axis)
+	def _CornerCaption(self) -> Nullable[str]:
+		return self._Caption()
 
 	@InheritDocString(Axis)
 	def _LabelDistance(self, style: DiagramStyle) -> float:
@@ -1330,6 +1530,8 @@ class DiagramBox(Component):
 	_rooms:         dict[AxisSide, float] #: Room at each side of the plot area.
 	_leftOverhang:  float                 #: How far the labels of the horizontal axes reach to the left of the plot area.
 	_rightOverhang: float                 #: How far they reach to the right of the plot area.
+	_upperOverhang: float                 #: How far the labels of the vertical axes reach above the plot area.
+	_lowerOverhang: float                 #: How far they reach below the plot area.
 
 	def __init__(
 		self,
@@ -1575,15 +1777,21 @@ class DiagramBox(Component):
 		height = self._AxisLength(AxisSide.Left, AxisSide.Right, "vertical")
 		axes =   self._axes
 
-		overhangs = [axes[side]._Overhang(style) for side in (AxisSide.Top, AxisSide.Bottom) if side in axes]
-		left =      max(overhang[0] for overhang in overhangs)
-		right =     max(overhang[1] for overhang in overhangs)
+		horizontal = [axes[side]._Overhang(style) for side in (AxisSide.Top, AxisSide.Bottom) if side in axes]
+		vertical =   [axes[side]._Overhang(style) for side in (AxisSide.Left, AxisSide.Right) if side in axes]
+		left =       max(overhang[0] for overhang in horizontal)
+		right =      max(overhang[1] for overhang in horizontal)
+		upper =      max(overhang[0] for overhang in vertical)
+		lower =      max(overhang[1] for overhang in vertical)
 
 		self._rooms = rooms = {side: 0.0 for side in AxisSide}
 		for side, axis in axes.items():
 			rooms[side] = axis.ComputeThickness(style)
 
-		# the title of a vertical axis is beside the labels of the horizontal axes
+		rooms[AxisSide.Top] =    max(rooms[AxisSide.Top], upper)
+		rooms[AxisSide.Bottom] = max(rooms[AxisSide.Bottom], lower)
+
+		# the title of a vertical axis can be in the corner beside the labels of the horizontal axes
 		for side, overhang in (
 			(AxisSide.Left,  left),
 			(AxisSide.Right, right)
@@ -1591,7 +1799,7 @@ class DiagramBox(Component):
 			room = overhang
 			if side in axes:
 				room += 2 * style._padding
-				if (caption := axes[side]._Caption()) is not None:
+				if (caption := axes[side]._CornerCaption()) is not None:
 					room += Axis._TextWidth(caption, style._smallFont)
 			rooms[side] = max(rooms[side], room)
 
@@ -1611,6 +1819,8 @@ class DiagramBox(Component):
 		self._plotSize =      Size2D(width, height)
 		self._leftOverhang =  left
 		self._rightOverhang = right
+		self._upperOverhang = upper
+		self._lowerOverhang = lower
 		self._size =          Size2D(totalWidth, bottom)
 
 	@InheritDocString(Component)
@@ -1626,8 +1836,10 @@ class DiagramBox(Component):
 			elements.append(self._CreateHorizontalAxis(side))
 
 		for horizontal in horizontalSides:
-			for vertical in verticalSides:
-				elements.append(self._CreateCorner(horizontal, vertical))
+			# a long title of a vertical axis can take the whole room
+			if self._rooms[horizontal] > (self._upperOverhang if horizontal is AxisSide.Top else self._lowerOverhang):
+				for vertical in verticalSides:
+					elements.append(self._CreateCorner(horizontal, vertical))
 
 		if self._title is not None:
 			elements.append(Text(
@@ -1682,7 +1894,7 @@ class DiagramBox(Component):
 
 	def _CreateVerticalAxis(self, side: AxisSide) -> Group2D[float]:
 		"""
-		Create the labels of the vertical axis at one side.
+		Create the vertical axis at one side.
 
 		:param side: The left or right side.
 		:returns:    A new sticky group.
@@ -1696,7 +1908,9 @@ class DiagramBox(Component):
 			left = self._corner._xOffset + self._plotSize._width
 			mark = "pytooling-sticky-right"
 
-		shapes: list[Element2D[float]] = [self._CreateBackground(left, top, left + room, top + self._plotSize._height)]
+		shapes: list[Element2D[float]] = [self._CreateBackground(
+			left, top - self._upperOverhang, left + room, top + self._plotSize._height + self._lowerOverhang
+		)]
 		shapes += self._axes[side]._CreateLabels(self._style, side, left, top, room)
 		return Group2D(children=shapes, cssClasses=("pytooling-diagram-labels", mark))
 
@@ -1725,7 +1939,7 @@ class DiagramBox(Component):
 
 	def _CreateCorner(self, horizontal: AxisSide, vertical: AxisSide) -> Group2D[float]:
 		"""
-		Create the corner between a horizontal and a vertical axis, which holds the title of the vertical one.
+		Create the corner between a horizontal and a vertical axis, which can hold the title of the vertical one.
 
 		:param horizontal: The side of the horizontal axis, the top or bottom one.
 		:param vertical:   The side of the vertical axis, the left or right one.
@@ -1733,9 +1947,11 @@ class DiagramBox(Component):
 		"""
 		room = self._rooms[horizontal]
 		if horizontal is AxisSide.Top:
-			top = self._corner._yOffset - room
+			top =    self._corner._yOffset - room
+			bottom = self._corner._yOffset - self._upperOverhang
 		else:
-			top = self._corner._yOffset + self._plotSize._height
+			top =    self._corner._yOffset + self._plotSize._height + self._lowerOverhang
+			bottom = self._corner._yOffset + self._plotSize._height + room
 
 		if vertical is AxisSide.Left:
 			left =  0.0
@@ -1744,8 +1960,8 @@ class DiagramBox(Component):
 			left =  self._corner._xOffset + self._plotSize._width + self._rightOverhang
 			right = self._corner._xOffset + self._plotSize._width + self._rooms[AxisSide.Right]
 
-		shapes: list[Element2D[float]] = [self._CreateBackground(left, top, right, top + room)]
-		if (caption := self._axes[vertical]._Caption()) is not None:
+		shapes: list[Element2D[float]] = [self._CreateBackground(left, top, right, bottom)]
+		if (caption := self._axes[vertical]._CornerCaption()) is not None:
 			shapes.append(self._CreateVerticalCaption(caption, horizontal, left + self._style._padding))
 
 		return Group2D(children=shapes, cssClasses=("pytooling-diagram-corner", "pytooling-sticky-corner"))
