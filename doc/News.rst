@@ -42,6 +42,8 @@ Version 10.x (2026)
      * :class:`~pyTooling.Cartesian2D.Components.Plot.BarPlot` draws the values of several series as vertical or
        horizontal bars, beside each other or stacked. A single bar can have a color of its own, and
        the values can be written at the bars (:ref:`STRUCT/Cartesian2D/Components/BarPlot`).
+     * :class:`~pyTooling.Cartesian2D.Components.Plot.LinePlot` connects the values of a series by a line, with optional
+       dots and values at its points (:ref:`STRUCT/Cartesian2D/Components/LinePlot`).
      * Parameter ``characters`` of :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` names LaTeX code for a
        character. A control character, which LaTeX doesn't accept, is drawn as an empty box, and reported by an
        :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` (:ref:`RENDER/Cartesian2D/TikZ/Characters`).

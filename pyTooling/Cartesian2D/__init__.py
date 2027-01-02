@@ -3250,6 +3250,33 @@ class BoundingBox2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		return self._ContainsPoint(point)
 
+	def _IsTouchedBy(self, startX: Coordinate, startY: Coordinate, endX: Coordinate, endY: Coordinate) -> bool:
+		"""
+		Check if a part of a straight line is within the box.
+
+		:param startX: X-coordinate of the line's start.
+		:param startY: Y-coordinate of the line's start.
+		:param endX:   X-coordinate of the line's end.
+		:param endY:   Y-coordinate of the line's end.
+		:returns:      ``True``, if the line starts, ends or passes within the box, or touches its border.
+		"""
+		first = 0.0
+		last =  1.0
+		for start, distance, minimum, maximum in (
+			(startX, endX - startX, self._minX, self._maxX),
+			(startY, endY - startY, self._minY, self._maxY)
+		):
+			if distance == 0:
+				if not minimum <= start <= maximum:
+					return False
+			else:
+				enter = (minimum - start) / distance
+				leave = (maximum - start) / distance
+				first = max(first, min(enter, leave))
+				last =  min(last, max(enter, leave))
+
+		return first <= last
+
 	def _ContainsPoint(self, point: Point2D[Coordinate]) -> bool:
 		"""
 		Check if a point lies within this bounding box, without checking the parameter.

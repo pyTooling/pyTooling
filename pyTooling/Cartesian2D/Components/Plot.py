@@ -29,7 +29,7 @@
 # ==================================================================================================================== #
 #
 """
-Plots: the data of a diagram, drawn as bars in its plot area.
+Plots: the data of a diagram, drawn as bars or lines in its plot area.
 
 A plot belongs to a :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox`, which draws it. It converts the
 values of its series into shapes by two axes of the diagram.
@@ -65,10 +65,11 @@ from pyTooling.Exceptions                     import DuplicateElementError
 from pyTooling.MetaClasses                    import ExtendedType, abstractclass
 from pyTooling.Common                         import getFullyQualifiedName
 from pyTooling.Warning                        import Warning, WarningCollector
-from pyTooling.Cartesian2D                    import AlreadyOwnedError, Cartesian2DError, Element2D
+from pyTooling.Cartesian2D                    import AlreadyOwnedError, BoundingBox2D, Cartesian2DError, Element2D, \
+                                                     Point2D
 from pyTooling.Cartesian2D.Groups             import Group2D
-from pyTooling.Cartesian2D.Drawing            import CurrentColor, Fill, PatternFill, RGBAColor, Rectangle, Text, \
-                                                     TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing            import Circle, CurrentColor, Fill, Marker, PatternFill, Polyline, \
+                                                     RGBAColor, Rectangle, Stroke, Text, TextAlignment, VerticalAnchor
 from pyTooling.Cartesian2D.Components.Diagram import Axis, CategoryAxis, DiagramBox, OutOfRangeError, PlotElement, \
                                                      RangeAxis
 from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
@@ -87,6 +88,12 @@ _Fill = Fill
 Alias of :class:`~pyTooling.Cartesian2D.Drawing.Fill` for annotations in a class with a property named ``Fill``, which
 the class body binds.
 """
+
+_Marker = Marker
+"""Alias of :class:`~pyTooling.Cartesian2D.Drawing.Marker` for the same reason."""
+
+_Stroke = Stroke
+"""Alias of :class:`~pyTooling.Cartesian2D.Drawing.Stroke` for the same reason."""
 
 
 @export
@@ -946,5 +953,295 @@ class BarPlot(Plot[BarSeries]):
 		return Fill(RGBAColor(0, 0, 0)) if isBright else Fill(RGBAColor(255, 255, 255))
 
 
-# the series and the plots refer to each other, so the type of the parent is set below both classes
-BarSeries._PARENT_TYPE = BarPlot
+@export
+class LineSeries(Series):
+	"""
+	The line of a :class:`LinePlot`: a value per key. It can have a dot at each value, which is a
+	:class:`~pyTooling.Cartesian2D.Drawing.Marker`, like those at the ends of a line.
+
+	The points are connected in the order of the dictionary. A value of ``None`` is a gap in the line.
+	"""
+
+	_stroke: _Stroke            #: Style of the line.
+	_marker: Nullable[_Marker]  #: Dot at each value, or ``None``.
+
+	def __init__(
+		self,
+		name:   str,
+		values: Mapping[Hashable, Nullable[float]],
+		stroke: _Stroke,
+		marker: Nullable[_Marker] = None,
+		*,
+		parent: Nullable[LinePlot] = None
+	) -> None:
+		"""
+		Initializes a series from its values and its style.
+
+		:param name:        Name of the series.
+		:param values:      Values by their key, in the order of the line. ``None`` is a gap in the line.
+		:param stroke:      Style of the line.
+		:param marker:      Optional, dot at each value. Default: ``None``, no dots.
+		:param parent:      Optional, the plot this series is added to. Default: ``None``, no parent.
+		:raises ValueError: If parameter 'name' is None.
+		:raises TypeError:  If parameter 'name' is not of type :class:`str`.
+		:raises ValueError: If parameter 'name' is empty.
+		:raises ValueError: If parameter 'values' is None.
+		:raises TypeError:  If parameter 'values' is not a mapping.
+		:raises TypeError:  If a value of parameter 'values' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If a value of parameter 'values' isn't finite.
+		:raises ValueError: If parameter 'stroke' is None.
+		:raises TypeError:  If parameter 'stroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
+		:raises TypeError:  If parameter 'marker' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Marker`.
+		:raises TypeError:  If parameter 'parent' is not of type :class:`LinePlot`.
+		"""
+		super().__init__(name, values, parent=parent)
+
+		if stroke is None:
+			raise ValueError("Parameter 'stroke' is None.")
+		elif not isinstance(stroke, Stroke):
+			ex = TypeError("Parameter 'stroke' is not of type 'Stroke'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(stroke)}'.")
+			raise ex
+
+		if marker is not None and not isinstance(marker, Marker):
+			ex = TypeError("Parameter 'marker' is not of type 'Marker'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(marker)}'.")
+			raise ex
+
+		self._stroke = stroke
+		self._marker = marker
+
+		if parent is not None:
+			parent._AddSeries(self)
+
+	@readonly
+	def Stroke(self) -> _Stroke:
+		"""
+		Read-only property to access the style of the line (:attr:`_stroke`).
+
+		:returns: The style.
+		"""
+		return self._stroke
+
+	@readonly
+	def Marker(self) -> Nullable[_Marker]:
+		"""
+		Read-only property to access the dot at each value (:attr:`_marker`).
+
+		:returns: The marker, or ``None``, if the series has no dots.
+		"""
+		return self._marker
+
+
+@export
+class LinePlot(Plot[LineSeries]):
+	"""
+	Lines, which connect the values of their series.
+
+	The keys are numbers on a :class:`~pyTooling.Cartesian2D.Components.Diagram.RangeAxis`, or IDs on a
+	:class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis`. A missing value is a gap in the line. A value between
+	two gaps is drawn as a dot, also if its series has none.
+
+	A value is written above its point, or below a local minimum. If there is another value, or a line, it's moved to the
+	other side or beside the point. A value without room isn't written, and a :class:`ValueOmittedWarning` reports it.
+
+	In an SVG image, each line has a tooltip with the name of its series. Each dot has one with the key and the value,
+	too.
+	"""
+
+	_CSS_CLASS:   ClassVar[str] =          "pytooling-diagram-lines"  #: CSS class of the drawn group in an SVG image.
+	_SERIES_TYPE: ClassVar[type[Series]] = LineSeries                 #: Type of the series of this plot.
+
+	def __init__(
+		self,
+		keyAxis:     Axis,
+		valueAxis:   RangeAxis,
+		series:      Nullable[Iterable[LineSeries]] = None,
+		*,
+		valueFormat: Nullable[ValueFormat] = None,
+		parent:      Nullable[DiagramBox] = None
+	) -> None:
+		"""
+		Initializes a plot of lines from its axes and series.
+
+		:param keyAxis:                Axis of the keys.
+		:param valueAxis:              Axis of the values, perpendicular to the other one.
+		:param series:                 Optional, series of the plot. Default: ``None``, no series.
+		:param valueFormat:            Optional, function formatting a value, which is written at its point. Default:
+		                               ``None``, values aren't written.
+		:param parent:                 Optional, the diagram this plot is added to. Default: ``None``, no parent.
+		:raises ValueError:            If parameter 'keyAxis' is None.
+		:raises TypeError:             If parameter 'keyAxis' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Components.Diagram.Axis`.
+		:raises ValueError:            If parameter 'valueAxis' is None.
+		:raises TypeError:             If parameter 'valueAxis' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Components.Diagram.RangeAxis`.
+		:raises ValueError:            If parameter 'valueAxis' has the same direction as parameter 'keyAxis'.
+		:raises TypeError:             If parameter 'series' is not iterable.
+		:raises ValueError:            If an element of parameter 'series' is None.
+		:raises TypeError:             If an element of parameter 'series' is not of type :class:`LineSeries`.
+		:raises AlreadyOwnedError:     If an element of parameter 'series' belongs to a plot already.
+		:raises TypeError:             If parameter 'valueFormat' is not callable.
+		:raises TypeError:             If parameter 'parent' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox`.
+		:raises NotInSameDiagramError: If an axis isn't an axis of parameter 'parent'.
+		"""
+		super().__init__(keyAxis, valueAxis, series, valueFormat=valueFormat, parent=parent)
+
+		if parent is not None:
+			parent._AddPlot(self)
+
+	@InheritDocString(PlotElement)
+	def _CreateElements(self, style: DiagramStyle) -> list[Element2D[float]]:
+		elements: list[Element2D[float]] = []
+		routes =  [(series, self._CreateRuns(series)) for series in self._series]
+		for series, runs in routes:
+			shapes: list[Element2D[float]] = []
+			for run in runs:
+				if len(run) > 1:
+					shapes.append(Polyline((point for _, _, point in run), stroke=series._stroke))
+				elif series._marker is None:
+					shapes.append(Circle(run[0][2], series._stroke._width, fill=Fill(series._stroke._color)))
+
+			if len(shapes) > 0:
+				elements.append(Group2D(children=shapes, tooltip=series._name))
+
+			if (marker := series._marker) is not None:
+				for run in runs:
+					for key, value, point in run:
+						dot = marker._Draw(point._x + marker._length / 2, point._y, 1, 0, marker._length, series._stroke)
+						elements.append(Group2D(children=dot, tooltip=self._CreateTooltip(series, key, value)))
+
+		if self._valueFormat is not None:
+			elements += self._CreateValues(style, routes)
+
+		return elements
+
+	def _CreateRuns(self, series: LineSeries) -> list[list[tuple[Hashable, float, Point2D[float]]]]:
+		"""
+		Convert the values of a series into points, and split them at the gaps.
+
+		:param series: The series.
+		:returns:      A list of runs, which are lists of 3-tuples, each consisting of:
+
+		                               * The key.
+		                               * The value.
+		                               * The point in the plot area.
+		:raises CategoryNotFoundError: If a key isn't the ID of a category.
+		:raises OutOfRangeError:       If a key or a value is outside of its axis.
+		"""
+		keyAxis =   self._axis
+		valueAxis = self._crossedAxis
+		runs: list[list[tuple[Hashable, float, Point2D[float]]]] = [[]]
+		for key, value in series._values.items():
+			if value is None:
+				runs.append([])
+				continue
+
+			if isinstance(keyAxis, RangeAxis) and not self._IsInRange(keyAxis, key):
+				ex = OutOfRangeError(f"Key {key} is outside of the axis from {keyAxis._begin} to {keyAxis._end}.")
+				ex.add_note(f"Got series '{series._name}'.")
+				raise ex
+
+			if not self._IsInRange(valueAxis, value):
+				ex = OutOfRangeError(f"Value {value} is outside of the axis from {valueAxis._begin} to {valueAxis._end}.")
+				ex.add_note(f"Got series '{series._name}' and key '{key}'.")
+				raise ex
+
+			runs[-1].append((key, value, self._At(keyAxis.Position(key), valueAxis.Position(value))))
+
+		return [run for run in runs if len(run) > 0]
+
+	def _CreateValues(
+		self, style: DiagramStyle, routes: list[tuple[LineSeries, list[list[tuple[Hashable, float, Point2D[float]]]]]]
+	) -> list[Text[float]]:
+		"""
+		Write the values beside their points.
+
+		:param style:  The style of the diagram.
+		:param routes: The series, each with its runs of keys, values and points.
+		:returns:      A list of new texts.
+		"""
+		font =  style._smallFont
+		texts:  list[Text[float]] = []
+		taken:  list[BoundingBox2D[float]] = []
+		lines = [
+			(start._x, start._y, end._x, end._y)
+			for _, runs in routes for run in runs for (_, _, start), (_, _, end) in zip(run, run[1:])
+		]
+		for series, runs in routes:
+			radius = series._stroke._width / 2 if series._marker is None else series._marker._width / 2
+			for run in runs:
+				for index, (key, value, point) in enumerate(run):
+					if (content := self._valueFormat(value)) == "":
+						continue
+
+					neighbors = [run[i][2]._y for i in (index - 1, index + 1) if 0 <= i < len(run)]
+					isLowest =  len(neighbors) > 0 and all(y < point._y for y in neighbors)
+					width =     Axis._TextWidth(content, font)
+					box =       self._FindRoom(point, radius + self._TEXT_GAP, width, font._size, isLowest, taken, lines)
+					if box is None:
+						message = f"No room for the value '{content}' of series '{series._name}'."
+						WarningCollector.Raise(
+							ValueOmittedWarning(message, series=series, text=content), notes=f"Got key '{key}'."
+						)
+						continue
+
+					taken.append(box)
+					texts.append(Text(
+						Point2D((box._minX + box._maxX) / 2, box._minY), content, font=font, fill=style._textFill,
+						alignment=TextAlignment.Center, anchor=VerticalAnchor.Top
+					))
+
+		return texts
+
+	def _FindRoom(
+		self,
+		point:    Point2D[float],
+		distance: float,
+		width:    float,
+		height:   float,
+		isLowest: bool,
+		taken:    list[BoundingBox2D[float]],
+		lines:    list[tuple[float, float, float, float]]
+	) -> Nullable[BoundingBox2D[float]]:
+		"""
+		Find a place for a value: above or below its point, in the middle, on the left or on the right of it.
+
+		A place without a line is preferred. At the left and right side of the plot area, the value is moved inwards.
+
+		:param point:    The point of the value.
+		:param distance: Distance of the value from the point.
+		:param width:    Width of the value.
+		:param height:   Height of the value.
+		:param isLowest: ``True``, if the value is a local minimum, so below is better than above.
+		:param taken:    Places of other values.
+		:param lines:    Lines of all series, each as the coordinates of its start and its end.
+		:returns:        The place, or ``None``, if there is no room between the other values.
+		"""
+		plotWidth =  self._axis.Length
+		plotHeight = self._crossedAxis.Length
+		if not self._axis.IsHorizontal:
+			plotWidth, plotHeight = plotHeight, plotWidth
+
+		above = point._y - distance - height
+		below = point._y + distance
+		first = None
+		for shift in (0, -width / 2 - distance, width / 2 + distance):
+			left = max(self._TEXT_GAP, min(point._x - width / 2 + shift, plotWidth - self._TEXT_GAP - width))
+			for top in (below, above) if isLowest else (above, below):
+				box = BoundingBox2D(left, top, left + width, top + height)
+				if top < 0 or top + height > plotHeight or any(box.HasOverlap(other) for other in taken):
+					continue
+
+				if not any(box._IsTouchedBy(*line) for line in lines):
+					return box
+				elif first is None:
+					first = box
+
+		return first
+
+
+# the series and the plots refer to each other, so the type of the parent is set below the classes
+BarSeries._PARENT_TYPE =  BarPlot
+LineSeries._PARENT_TYPE = LinePlot

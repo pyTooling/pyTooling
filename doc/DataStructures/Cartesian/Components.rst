@@ -22,8 +22,8 @@ These components are implemented:
   a box for structured data, like a structure in memory, a class, or a type of a schema.
 * :ref:`STRUCT/Cartesian2D/Components/Diagram` - :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox`: axes,
   grid lines, titles and a legend around a plot area, like for a Gantt chart.
-* :ref:`STRUCT/Cartesian2D/Components/Plot` - :class:`~pyTooling.Cartesian2D.Components.Plot.BarPlot`: the data in the
-  plot area of a diagram.
+* :ref:`STRUCT/Cartesian2D/Components/Plot` - :class:`~pyTooling.Cartesian2D.Components.Plot.BarPlot` and
+  :class:`~pyTooling.Cartesian2D.Components.Plot.LinePlot`: the data in the plot area of a diagram.
 
 
 .. _STRUCT/Cartesian2D/Components/Structure:
@@ -557,6 +557,8 @@ Each part of the drawing is a group with CSS classes, so a script or a styleshee
      - ``pytooling-diagram-zero``
    * - :ref:`bars <STRUCT/Cartesian2D/Components/BarPlot>`, in the plot area
      - ``pytooling-diagram-bars``
+   * - :ref:`lines <STRUCT/Cartesian2D/Components/LinePlot>`, in the plot area
+     - ``pytooling-diagram-lines``
    * - vertical axis
      - ``pytooling-diagram-labels``, and ``pytooling-sticky-left`` or ``pytooling-sticky-right``
    * - horizontal axis
@@ -927,3 +929,47 @@ fill.
 
    canvas = Canvas2D(YAxisDirection.Down)
    canvas.AddChild(box.Draw())
+
+
+.. _STRUCT/Cartesian2D/Components/LinePlot:
+
+Lines
+=====
+
+A :class:`~pyTooling.Cartesian2D.Components.Plot.LinePlot` connects the values of a series by a line. The key axis is a
+number axis, a time axis, or a category axis. So the keys are numbers, or the IDs of categories.
+
+The points are connected in the order of the dictionary. A value of ``None`` is a gap in the line. A value between two
+gaps is drawn as a dot.
+
+A :class:`~pyTooling.Cartesian2D.Components.Plot.LineSeries` has a :class:`~pyTooling.Cartesian2D.Drawing.Stroke`, and
+an optional marker, which is drawn as a dot at each value. It's one of the
+:ref:`markers <STRUCT/Cartesian2D/LineMarkers>` of a line's ends, like a
+:class:`~pyTooling.Cartesian2D.Drawing.CircleMarker` or a :class:`~pyTooling.Cartesian2D.Drawing.DiamondMarker`.
+
+.. pytooling:canvas::
+   :caption: Two lines with dots. One has values, and a gap, because the sixth run failed.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, DiagramBox, NumberAxis
+   from pyTooling.Cartesian2D.Components.Plot    import LinePlot, LineSeries
+
+   run =    NumberAxis(1, 10, 360, title="run", side=AxisSide.Bottom)
+   memory = NumberAxis(0, 2000, 140, title="memory", unit="MiB")
+   box =    DiagramBox((run, memory), title="Memory of a job")
+
+   linux =   {1: 812, 2: 830, 3: 790, 4: 1105, 5: 1120, 6: 1110, 7: 870, 8: 845, 9: 850, 10: 861}
+   windows = {1: 1540, 2: 1525, 3: 1610, 4: 1820, 5: 1795, 6: None, 7: 1480, 8: 1390, 9: 1420, 10: 1405}
+
+   lines = LinePlot(run, memory, parent=box)
+   LineSeries("Linux", linux, Stroke(1.5, RGBAColor(0, 158, 115)), DiamondMarker(6, 6), parent=lines)
+
+   lines = LinePlot(run, memory, valueFormat=str, parent=box)
+   LineSeries("Windows", windows, Stroke(1.5, RGBAColor(0, 114, 178)), CircleMarker(5), parent=lines)
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+With parameter ``valueFormat``, the values are written at their points: above, or below a local minimum. If there is a
+line or another value, a value is moved to the other side, or beside the point. Values of one plot don't overlap each
+other. A value without room isn't written, and is reported like the one of a bar. Different plots don't know each other.
