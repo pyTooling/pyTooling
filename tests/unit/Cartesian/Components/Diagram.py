@@ -356,7 +356,7 @@ class TimeAxes(AxisParameters):
 		self._CheckStyle(TimeAxis(0, 60, 200).ComputeThickness)
 
 	def test_None(self) -> None:
-		for name in ("begin", "end", "length", "side"):
+		for name in ("begin", "end", "length", "side", "hasGrid"):
 			with self.subTest(name=name):
 				with self.assertRaises(ValueError) as context:
 					_ = TimeAxis(**{"begin": 0, "end": 60, "length": 200, name: None})
@@ -365,12 +365,13 @@ class TimeAxes(AxisParameters):
 
 	def test_Type(self) -> None:
 		for name, value, typeName in (
-			("begin",  "0",   "'float' or 'int'"),
-			("end",    "60",  "'float' or 'int'"),
-			("length", "200", "'float' or 'int'"),
-			("title",  1,     "'str'"),
-			("unit",   "min", "'TimeUnit'"),
-			("side",   "top", "'AxisSide'")
+			("begin",   "0",   "'float' or 'int'"),
+			("end",     "60",  "'float' or 'int'"),
+			("length",  "200", "'float' or 'int'"),
+			("title",   1,     "'str'"),
+			("unit",    "min", "'TimeUnit'"),
+			("side",    "top", "'AxisSide'"),
+			("hasGrid", 1,     "'bool'")
 		):
 			with self.subTest(name=name):
 				with self.assertRaises(TypeError) as context:
@@ -561,7 +562,8 @@ class CategoryAxes(AxisParameters):
 			("categories",   5,          "Parameter 'categories' is not iterable."),
 			("categories",   ("Test", ), "An element of parameter 'categories' is not of type 'Category'."),
 			("title",        5,          "Parameter 'title' is not of type 'str'."),
-			("side",         "left",     "Parameter 'side' is not of type 'AxisSide'.")
+			("side",         "left",     "Parameter 'side' is not of type 'AxisSide'."),
+			("hasGrid",      1,          "Parameter 'hasGrid' is not of type 'bool'.")
 		):
 			with self.subTest(name=name, value=value):
 				with self.assertRaises(TypeError) as context:
@@ -1022,17 +1024,20 @@ class DiagramBoxes(Testcase):
 
 		self.assertEqual("Axes on opposite sides have different lengths: 20 and 40.", str(context.exception))
 
-	def _FourSides(self) -> DiagramBox:
+	def _FourSides(self, grids: AxisSide = AxisSide.Top | AxisSide.Left) -> DiagramBox:
 		"""
 		Create a diagram with four different axes.
 
-		:returns: The diagram.
+		:param grids: Optional, sides whose axes have grid lines or stripes. Default: the top and the left side.
+		:returns:     The diagram.
 		"""
+		durations = [Category(f"{index}:00") for index in range(4)]
+
 		return DiagramBox((
-			TimeAxis(0, 60, 200, title="time"),
-			TimeAxis(3600, 3720, 200, title="clock", side=AxisSide.Bottom),
-			CategoryAxis(20, (Category("Build"), Category("Test")), title="job"),
-			CategoryAxis(10, [Category(f"{index}:00") for index in range(4)], title="duration", side=AxisSide.Right)
+			TimeAxis(0, 60, 200, title="time", hasGrid=AxisSide.Top in grids),
+			TimeAxis(3600, 3720, 200, title="clock", side=AxisSide.Bottom, hasGrid=AxisSide.Bottom in grids),
+			CategoryAxis(20, (Category("Build"), Category("Test")), title="job", hasGrid=AxisSide.Left in grids),
+			CategoryAxis(10, durations, title="duration", side=AxisSide.Right, hasGrid=AxisSide.Right in grids)
 		), style=STYLE)
 
 	def test_FourSides(self) -> None:
@@ -1082,14 +1087,52 @@ class DiagramBoxes(Testcase):
 		self.assertEqual("clock in h:mm:ss", bottom.Children[-1].Content)
 
 	def test_FourSides_Grid(self) -> None:
-		"""The grid lines belong to the axis at the top, the stripes to the one on the left."""
-		box =     self._FourSides()
-		plot =    box.Draw().Children[0]
-		lines =   [child for child in plot.Children if isinstance(child, LineSegment2D)]
-		stripes = [child for child in plot.Children if isinstance(child, Rectangle) and child.Fill is not None]
+		"""Each axis having a grid draws its grid lines at the primary ticks, or its stripes, which are behind the lines."""
+		for grids, bottomLines, heights in (
+			(AxisSide.Top | AxisSide.Left,     False, [20]),
+			(AxisSide.Bottom | AxisSide.Right, True,  [10, 10]),
+			(AxisSide.Left | AxisSide.Right,   None,  [20, 10, 10]),
+			(AxisSide.Top,                     False, []),
+			(AxisSide(0),                      None,  [])
+		):
+			with self.subTest(grids=grids):
+				box =     self._FourSides(grids)
+				shapes =  box.Draw().Children[0].Children[1:]
+				stripes = [shape for shape in shapes if isinstance(shape, Rectangle)]
+				lines =   [shape for shape in shapes if isinstance(shape, LineSegment2D)]
 
-		self.assertEqual(len([tick for tick in box.TopAxis.ComputeTicks(STYLE) if tick.IsPrimary]), len(lines))
-		self.assertEqual([20], [stripe.BoundingBox.Height for stripe in stripes])
+				self.assertEqual([*stripes, *lines], list(shapes))
+				self.assertEqual(heights, [stripe.BoundingBox.Height for stripe in stripes])
+
+				expected = []
+				if bottomLines is not None:
+					axis =     box.BottomAxis if bottomLines else box.TopAxis
+					expected = [tick.Position + 44.5 for tick in axis.ComputeTicks(STYLE) if tick.IsPrimary]
+
+				self.assertEqual(expected, [line.Start.X for line in lines])
+
+	def test_HasGrid(self) -> None:
+		"""By default, an axis has a grid. Without it, the names have no stripes, unless the opposite axis has some."""
+		self.assertTrue(TimeAxis(0, 60, 200).HasGrid)
+		self.assertTrue(CategoryAxis(20).HasGrid)
+		self.assertFalse(TimeAxis(0, 60, 200, hasGrid=False).HasGrid)
+
+		for leftGrid, rightGrid, count in (
+			(True,  True,  1),
+			(True,  False, 1),
+			(False, True,  1),
+			(False, False, 0)
+		):
+			with self.subTest(left=leftGrid, right=rightGrid):
+				box = DiagramBox((
+					TimeAxis(0, 60, 200),
+					CategoryAxis(20, (Category("Build"), ), hasGrid=leftGrid),
+					CategoryAxis(20, (Category("1:00"), ), side=AxisSide.Right, hasGrid=rightGrid)
+				), style=STYLE)
+				_, right, left, *_ = box.Draw().Children
+
+				for group in (left, right):
+					self.assertEqual(count, len([child for child in group.Children if isinstance(child, Rectangle)]))
 
 	def test_RightOnly(self) -> None:
 		"""Without labels on the left, there is no corner, and only the first tick label needs room there."""

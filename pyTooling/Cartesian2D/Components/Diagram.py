@@ -273,27 +273,32 @@ class Axis(metaclass=ExtendedType, slots=True):
 	in :meth:`_CreateGrid`. It registers itself in its parent as the last step of its initializer.
 	"""
 
-	_side:   AxisSide              #: Sides of the plot area, at which the axis is drawn.
-	_title:  Nullable[str]         #: Title of the axis, or ``None``.
-	_parent: Nullable[DiagramBox]  #: The diagram this axis belongs to, or ``None``.
+	_side:    AxisSide              #: Sides of the plot area, at which the axis is drawn.
+	_title:   Nullable[str]         #: Title of the axis, or ``None``.
+	_hasGrid: bool                  #: ``True``, if grid lines or stripes of the axis are drawn in the plot area.
+	_parent:  Nullable[DiagramBox]  #: The diagram this axis belongs to, or ``None``.
 
 	def __init__(
 		self,
-		side:   AxisSide,
-		title:  Nullable[str] = None,
+		side:    AxisSide,
+		title:   Nullable[str] = None,
 		*,
-		parent: Nullable[DiagramBox] = None
+		hasGrid: bool = True,
+		parent:  Nullable[DiagramBox] = None
 	) -> None:
 		"""
 		Initializes the side and the title of an axis; the derived class registers itself in its parent.
 
 		:param side:        Sides of the plot area, at which the axis is drawn.
 		:param title:       Optional, title of the axis. Default: ``None``, no title.
+		:param hasGrid:     Optional, ``False`` leaves out the grid lines or stripes of the axis. Default: ``True``.
 		:param parent:      Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError: If parameter 'side' is None.
 		:raises TypeError:  If parameter 'side' is not of type :class:`AxisSide`.
 		:raises TypeError:  If parameter 'title' is not of type :class:`str`.
 		:raises ValueError: If parameter 'title' is empty.
+		:raises ValueError: If parameter 'hasGrid' is None.
+		:raises TypeError:  If parameter 'hasGrid' is not of type :class:`bool`.
 		:raises TypeError:  If parameter 'parent' is not of type :class:`DiagramBox`.
 		"""
 		if side is None:
@@ -311,14 +316,22 @@ class Axis(metaclass=ExtendedType, slots=True):
 			elif title == "":
 				raise ValueError("Parameter 'title' is empty.")
 
+		if hasGrid is None:
+			raise ValueError("Parameter 'hasGrid' is None.")
+		elif not isinstance(hasGrid, bool):
+			ex = TypeError("Parameter 'hasGrid' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(hasGrid)}'.")
+			raise ex
+
 		if parent is not None and not isinstance(parent, DiagramBox):
 			ex = TypeError("Parameter 'parent' is not of type 'DiagramBox'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
 			raise ex
 
-		self._side =   side
-		self._title =  title
-		self._parent = None
+		self._side =    side
+		self._title =   title
+		self._hasGrid = hasGrid
+		self._parent =  None
 
 	@readonly
 	def Side(self) -> AxisSide:
@@ -337,6 +350,16 @@ class Axis(metaclass=ExtendedType, slots=True):
 		:returns: The title, or ``None``, if the axis has no title.
 		"""
 		return self._title
+
+	@readonly
+	def HasGrid(self) -> bool:
+		"""
+		Read-only property to access, if the grid lines or stripes of the axis are drawn in the plot area
+		(:attr:`_hasGrid`).
+
+		:returns: ``True``, if they are drawn. The style of the diagram can leave them out nevertheless.
+		"""
+		return self._hasGrid
 
 	@readonly
 	def Parent(self) -> Nullable[DiagramBox]:
@@ -515,14 +538,15 @@ class TimeAxis(Axis):
 
 	def __init__(
 		self,
-		begin:  float,
-		end:    float,
-		length: float,
+		begin:   float,
+		end:     float,
+		length:  float,
 		*,
-		title:  Nullable[str] = None,
-		unit:   Nullable[_TimeUnit] = None,
-		side:   AxisSide = AxisSide.Top,
-		parent: Nullable[DiagramBox] = None
+		title:   Nullable[str] = None,
+		unit:    Nullable[_TimeUnit] = None,
+		side:    AxisSide = AxisSide.Top,
+		hasGrid: bool = True,
+		parent:  Nullable[DiagramBox] = None
 	) -> None:
 		"""
 		Initializes a time axis from its range and length.
@@ -535,6 +559,7 @@ class TimeAxis(Axis):
 		                            ``m:ss`` or ``h:mm:ss``.
 		:param side:                Optional, sides of the plot area, at which the axis is drawn: at the top, at the bottom,
 		                            or both. Default: ``AxisSide.Top``.
+		:param hasGrid:             Optional, ``False`` leaves out the grid lines at the primary ticks. Default: ``True``.
 		:param parent:              Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError:         If parameter 'begin' is None.
 		:raises TypeError:          If parameter 'begin' is not of type :class:`float` or :class:`int`.
@@ -550,10 +575,12 @@ class TimeAxis(Axis):
 		:raises ValueError:         If parameter 'side' is None.
 		:raises TypeError:          If parameter 'side' is not of type :class:`AxisSide`.
 		:raises ValueError:         If parameter 'side' isn't a combination of ``AxisSide.Top`` and ``AxisSide.Bottom``.
+		:raises ValueError:         If parameter 'hasGrid' is None.
+		:raises TypeError:          If parameter 'hasGrid' is not of type :class:`bool`.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`DiagramBox`.
 		:raises DuplicateAxisError: If parameter 'parent' has an axis at one of the sides already.
 		"""
-		super().__init__(side, title, parent=parent)
+		super().__init__(side, title, hasGrid=hasGrid, parent=parent)
 
 		for name, number in (
 			("begin",  begin),
@@ -1056,6 +1083,7 @@ class CategoryAxis(Axis):
 		*,
 		title:        Nullable[str] = None,
 		side:         AxisSide = AxisSide.Left,
+		hasGrid:      bool = True,
 		parent:       Nullable[DiagramBox] = None
 	) -> None:
 		"""
@@ -1066,6 +1094,7 @@ class CategoryAxis(Axis):
 		:param title:                     Optional, title of the axis. Default: ``None``, no title.
 		:param side:                      Optional, sides of the plot area, at which the axis is drawn: on the left, on the
 		                                  right, or both. Default: ``AxisSide.Left``.
+		:param hasGrid:                   Optional, ``False`` leaves out the stripes of the categories. Default: ``True``.
 		:param parent:                    Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError:               If parameter 'categorySize' is None.
 		:raises TypeError:                If parameter 'categorySize' is not of type :class:`float` or :class:`int`.
@@ -1081,10 +1110,12 @@ class CategoryAxis(Axis):
 		:raises TypeError:                If parameter 'side' is not of type :class:`AxisSide`.
 		:raises ValueError:               If parameter 'side' isn't a combination of ``AxisSide.Left`` and
 		                                  ``AxisSide.Right``.
+		:raises ValueError:               If parameter 'hasGrid' is None.
+		:raises TypeError:                If parameter 'hasGrid' is not of type :class:`bool`.
 		:raises TypeError:                If parameter 'parent' is not of type :class:`DiagramBox`.
 		:raises DuplicateAxisError:       If parameter 'parent' has an axis at one of the sides already.
 		"""
-		super().__init__(side, title, parent=parent)
+		super().__init__(side, title, hasGrid=hasGrid, parent=parent)
 
 		if categorySize is None:
 			raise ValueError("Parameter 'categorySize' is None.")
@@ -1207,7 +1238,12 @@ class CategoryAxis(Axis):
 	def _CreateLabels(
 		self, style: DiagramStyle, side: AxisSide, left: float, top: float, thickness: float
 	) -> list[Element2D[float]]:
-		shapes = self._CreateGrid(style, left, top, left + thickness, top + self.Length)
+		# a stripe of the plot area continues behind the names at both sides
+		axes =   (self, ) if self._parent is None else (self, self._parent.LeftAxis, self._parent.RightAxis)
+		shapes = []
+		if any(axis is not None and axis._hasGrid for axis in axes):
+			shapes = self._CreateGrid(style, left, top, left + thickness, top + self.Length)
+
 		for category in self._categories:
 			font = style._font
 			fill = style._textFill
@@ -1274,8 +1310,7 @@ class DiagramBox(Component):
 
 	The diagram doesn't know what it shows: the caller adds its shapes to the :attr:`PlotArea`, and places them by the
 	method ``Position`` of the axes. Grid lines at the primary ticks of a time axis, and a stripe in every second category
-	are drawn behind these shapes. If opposite sides have different axes, they belong to the axis at the top, and to the
-	one on the left.
+	are drawn behind these shapes. Each axis draws its own, unless it's created with ``hasGrid=False``.
 
 	Axes, categories, shapes in the plot area, and rows of the legend can be added after the diagram was drawn; they are
 	in the next drawing.
@@ -1632,12 +1667,11 @@ class DiagramBox(Component):
 		bottom = top + self._plotSize._height
 
 		shapes: list[Element2D[float]] = [Axis._CreateArea(left, top, right, bottom)]
-		for first, second in (
-			(AxisSide.Left, AxisSide.Right),
-			(AxisSide.Top,  AxisSide.Bottom)
-		):
-			axis =   axes[first] if first in axes else axes[second]
-			shapes += axis._CreateGrid(self._style, left, top, right, bottom)
+		# an axis on both sides is drawn once, and the stripes are behind the grid lines
+		sides = (AxisSide.Left, AxisSide.Right, AxisSide.Top, AxisSide.Bottom)
+		for axis in dict.fromkeys(axes[side] for side in sides if side in axes):
+			if axis._hasGrid:
+				shapes += axis._CreateGrid(self._style, left, top, right, bottom)
 
 		if len(self._plotArea._children) > 0:
 			plotArea = self._plotArea.Copy()

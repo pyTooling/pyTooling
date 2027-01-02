@@ -443,8 +443,10 @@ Axes on Opposite Sides
 
 An axis can be drawn on both sides, e.g. ``side=AxisSide.Top | AxisSide.Bottom``, so a large diagram can be read from
 both sides. Or opposite sides have two different axes. They must have the same length, else
-:exc:`~pyTooling.Cartesian2D.Components.Diagram.AxisLengthError` is raised. The grid lines belong to the axis at the top
-then, and the stripes to the axis on the left.
+:exc:`~pyTooling.Cartesian2D.Components.Diagram.AxisLengthError` is raised.
+
+Each axis draws its grid lines or stripes. If opposite axes have different ones, parameter ``hasGrid=False`` leaves out
+the ones of an axis. In the example, the ticks at the top have grid lines, and the ticks below have none.
 
 .. pytooling:canvas::
    :caption: Four axes: names on the left, durations on the right, the runtime at the top, and in minutes below.
@@ -454,9 +456,9 @@ then, and the stripes to the axis on the left.
 
    box =       DiagramBox(title="Unit tests")
    timeAxis =  TimeAxis(0, 750, 360, title="runtime", parent=box)
-   TimeAxis(0, 750, 360, title="runtime", unit=TimeUnit.Minutes, side=AxisSide.Bottom, parent=box)
+   TimeAxis(0, 750, 360, title="runtime", unit=TimeUnit.Minutes, side=AxisSide.Bottom, hasGrid=False, parent=box)
    names =     CategoryAxis(18, title="platform", parent=box)
-   durations = CategoryAxis(18, title="duration", side=AxisSide.Right, parent=box)
+   durations = CategoryAxis(18, title="duration", side=AxisSide.Right, hasGrid=False, parent=box)
    for name, seconds in (("Linux", 282), ("Windows", 726), ("macOS", 431)):
      Category(name, categoryID=name, parent=names)
      Category(f"{seconds // 60}:{seconds % 60:02d}", parent=durations)
