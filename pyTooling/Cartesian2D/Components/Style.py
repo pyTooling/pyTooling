@@ -454,7 +454,7 @@ class DiagramStyle(metaclass=ExtendedType, slots=True):
 		padding:             Nullable[float] = None,
 		indentation:         Nullable[float] = None,
 		primaryTickLength:   float = 4.0,
-		secondaryTickLength: float = 2.0
+		secondaryTickLength: float = 0.0
 	) -> None:
 		"""
 		Initializes a style from fonts, colors, lines and distances.
@@ -480,7 +480,7 @@ class DiagramStyle(metaclass=ExtendedType, slots=True):
 		:param primaryTickLength:   Optional, length of a tick with a label, or ``0`` to draw only the label. Default:
 		                            ``4.0``.
 		:param secondaryTickLength: Optional, length of a tick between them, or ``0`` for no secondary ticks. Default:
-		                            ``2.0``.
+		                            ``0``.
 		:raises ValueError:         If parameter 'font' is None.
 		:raises TypeError:          If parameter 'font' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
 		:raises TypeError:          If parameter 'titleFont' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.

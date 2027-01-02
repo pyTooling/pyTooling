@@ -187,7 +187,7 @@ class DiagramStyles(Testcase):
 		self.assertAlmostEqual(5.4, style.Padding)
 		self.assertAlmostEqual(11.7, style.Indentation)
 		self.assertEqual(4, style.PrimaryTickLength)
-		self.assertEqual(2, style.SecondaryTickLength)
+		self.assertEqual(0, style.SecondaryTickLength)
 
 	def test_Properties(self) -> None:
 		font =      Font("serif", 14)
@@ -197,7 +197,7 @@ class DiagramStyles(Testcase):
 		stroke =    Stroke(2, RGBAColor(0, 255, 0))
 		style =     DiagramStyle(
 			font, titleFont=titleFont, smallFont=smallFont, textFill=RED, mutedFill=blue, axisLine=stroke, gridLine=None,
-			stripeFill=None, padding=0, indentation=2.5, primaryTickLength=8, secondaryTickLength=0
+			stripeFill=None, padding=0, indentation=2.5, primaryTickLength=8, secondaryTickLength=5
 		)
 
 		self.assertIs(font, style.Font)
@@ -211,7 +211,7 @@ class DiagramStyles(Testcase):
 		self.assertEqual(0, style.Padding)
 		self.assertEqual(2.5, style.Indentation)
 		self.assertEqual(8, style.PrimaryTickLength)
-		self.assertEqual(0, style.SecondaryTickLength)
+		self.assertEqual(5, style.SecondaryTickLength)
 
 	def test_None(self) -> None:
 		for name in ("font", "textFill", "mutedFill", "primaryTickLength", "secondaryTickLength"):

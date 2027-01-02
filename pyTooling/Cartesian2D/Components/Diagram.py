@@ -483,12 +483,12 @@ class TimeAxis(Axis):
 		"""
 		Read-only property to return the unit, as it's drawn behind the title.
 
-		:returns: The symbol of the unit. Without a unit, it's ``min:s``, or ``h:min:s`` on an axis reaching one hour.
+		:returns: The symbol of the unit. Without a unit, it's ``m:ss``, or ``h:mm:ss`` on an axis reaching one hour.
 		"""
 		if self._timeUnit is not None:
 			return self._timeUnit._symbol
 
-		return "h:min:s" if self._HasHours() else "min:s"
+		return "h:mm:ss" if self._HasHours() else "m:ss"
 
 	def Position(self, seconds: float) -> float:
 		"""

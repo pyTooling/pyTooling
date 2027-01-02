@@ -350,11 +350,11 @@ above the plot area, below it, or on both sides: ``side=AxisSide.Top | AxisSide.
 * A **primary** tick has a label and a grid line. The smallest round distance is taken, at which the labels don't
   overlap, but at least 30 points. The width of a label is an estimate, as for each
   :ref:`text <STRUCT/Cartesian2D/Text>`.
-* A **secondary** tick between two primary ones is shorter, and has no label and no grid line. Secondary ticks are left
-  out, if they are closer than 4 points.
+* A **secondary** tick between two primary ones is shorter, and has no label and no grid line. There are secondary ticks
+  only, if the style gives them a length, like ``DiagramStyle(secondaryTickLength=2)``. They are left out, if they are
+  closer than 4 points.
 
 The lengths of both kinds belong to the :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
-``secondaryTickLength=0`` switches the secondary ticks off.
 
 .. list-table::
    :header-rows: 1
@@ -380,7 +380,7 @@ The lengths of both kinds belong to the :class:`~pyTooling.Cartesian2D.Component
      - 6, 12 hours, 1, 2, 5, 10 days, and so on
 
 A label is written as ``m:ss``, with decimals for parts of a second. If the axis reaches one hour, each label is written
-as ``h:mm:ss``. The unit is drawn behind the title, like *runtime in min:s*.
+as ``h:mm:ss``. The unit is drawn behind the title, like *runtime in m:ss*.
 
 With a :class:`~pyTooling.Cartesian2D.Components.Diagram.TimeUnit`, the labels are plain numbers in this unit. The
 distances are round in it: 1, 2, 5, 10, 20 and so on, with secondary ticks every 0.2, 0.5, 1, 2, 5 and so on. The title
@@ -391,11 +391,11 @@ is drawn as *runtime in min*. The values of the ticks are still in seconds.
    from pyTooling.Cartesian2D.Components.Diagram import TimeAxis, TimeUnit
    from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
 
-   style = DiagramStyle()
+   style = DiagramStyle(secondaryTickLength=2)
 
    axis = TimeAxis(0, 420, 150, title="runtime")
    print(axis.Position(105))                                            # 37.5
-   print(axis.Unit)                                                     # min:s
+   print(axis.Unit)                                                     # m:ss
    print([t.Label for t in axis.ComputeTicks(style) if t.IsPrimary])    # ['0:00', '2:00', '4:00', '6:00']
 
    axis = TimeAxis(0, 420, 150, title="runtime", unit=TimeUnit.Seconds)

@@ -47,7 +47,11 @@ if __name__ == "__main__":  # pragma: no cover
 
 
 # The font is 10 high and 5 wide, the padding is 6: labels of 4 characters need ticks with a distance of 32.
-STYLE = DiagramStyle(Font("sans-serif", 10, characterWidth=0.5), smallFont=Font("sans-serif", 10, characterWidth=0.5))
+STYLE = DiagramStyle(
+	Font("sans-serif", 10, characterWidth=0.5),
+	smallFont=Font("sans-serif", 10, characterWidth=0.5),
+	secondaryTickLength=2
+)
 
 
 class Ticks(Testcase):
@@ -171,14 +175,14 @@ class TimeAxes(AxisParameters):
 
 	def test_Unit(self) -> None:
 		"""Without a unit, it follows from the form of the labels."""
-		self.assertEqual("min:s", TimeAxis(0, 3599, 200).Unit)
-		self.assertEqual("h:min:s", TimeAxis(0, 3600, 200).Unit)
-		self.assertEqual("h:min:s", TimeAxis(-3600, 0, 200).Unit)
+		self.assertEqual("m:ss", TimeAxis(0, 3599, 200).Unit)
+		self.assertEqual("h:mm:ss", TimeAxis(0, 3600, 200).Unit)
+		self.assertEqual("h:mm:ss", TimeAxis(-3600, 0, 200).Unit)
 		self.assertEqual("min", TimeAxis(0, 3600, 200, unit=TimeUnit.Minutes).Unit)
 
 	def test_Caption(self) -> None:
 		"""The unit is behind the title. Without a title, only a chosen unit is drawn."""
-		self.assertEqual("runtime in min:s", TimeAxis(0, 60, 200, title="runtime")._Caption())
+		self.assertEqual("runtime in m:ss", TimeAxis(0, 60, 200, title="runtime")._Caption())
 		self.assertEqual("runtime in s", TimeAxis(0, 60, 200, title="runtime", unit=TimeUnit.Seconds)._Caption())
 		self.assertEqual("s", TimeAxis(0, 60, 200, unit=TimeUnit.Seconds)._Caption())
 		self.assertIsNone(TimeAxis(0, 60, 200)._Caption())
@@ -274,12 +278,13 @@ class TimeAxes(AxisParameters):
 
 	def test_Ticks_SecondaryDistance(self) -> None:
 		"""Secondary ticks closer than 4 points are left out: 6 of them are between two primary ticks with 30 points."""
-		style = DiagramStyle(Font("sans-serif", 2, characterWidth=0.5))
+		style = DiagramStyle(Font("sans-serif", 2, characterWidth=0.5), secondaryTickLength=2)
 
 		self.assertEqual(19, len(TimeAxis(0, 180, 90).ComputeTicks(style)))
 
 	def test_Ticks_NoSecondary(self) -> None:
-		style = DiagramStyle(STYLE.Font, secondaryTickLength=0)
+		"""By default, a style has no secondary ticks."""
+		style = DiagramStyle(STYLE.Font)
 
 		self.assertEqual([True] * 7, [tick.IsPrimary for tick in TimeAxis(0, 60, 250).ComputeTicks(style)])
 
