@@ -31,17 +31,19 @@
 """
 Unit tests for :mod:`pyTooling.Cartesian2D.Components.Plot`.
 """
-from typing                                   import Any, Iterable
+from typing                                   import Any, Iterable, Optional as Nullable
 
 from pyTooling.Cartesian2D                    import AlreadyOwnedError, Point2D
-from pyTooling.Cartesian2D.Drawing            import Fill, RGBAColor, Rectangle
-from pyTooling.Cartesian2D.Groups             import Group2D
+from pyTooling.Cartesian2D.Drawing            import CurrentColor, Fill, Font, HatchFill, RGBAColor, Rectangle, \
+                                                     Text, TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Groups             import Canvas2D, Group2D, YAxisDirection
 from pyTooling.Cartesian2D.Render.SVG         import SVGRenderer
 from pyTooling.Cartesian2D.Components.Diagram import AxisSide, Category, CategoryAxis, CategoryNotFoundError, \
                                                      DiagramBox, NotInSameDiagramError, NumberAxis, OutOfRangeError, \
                                                      PlotElement
 from pyTooling.Cartesian2D.Components.Plot    import Bar, BarArrangement, BarPlot, BarSeries, DuplicateBarError, Plot, \
-                                                     Series, TruncatedBarsWarning
+                                                     Series, TruncatedBarsWarning, ValueOmittedWarning
+from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
 from pyTooling.MetaClasses                    import AbstractClassError
 from pyTooling.Testing                        import Testcase
 from pyTooling.Warning                        import WarningCollector
@@ -55,6 +57,11 @@ if __name__ == "__main__":  # pragma: no cover
 
 BLUE =  Fill(RGBAColor(0, 0, 255))
 GREEN = Fill(RGBAColor(0, 255, 0))
+BLACK = Fill(RGBAColor(0, 0, 0))
+WHITE = Fill(RGBAColor(255, 255, 255))
+
+# The values are 10 high, and a character is 5 wide.
+STYLE = DiagramStyle(Font("sans-serif", 10, characterWidth=0.5), smallFont=Font("sans-serif", 10, characterWidth=0.5))
 
 
 class PlotTestcase(Testcase):
@@ -229,6 +236,7 @@ class BarPlots(PlotTestcase):
 			("barWidth",    "1",        TypeError,  "Parameter 'barWidth' is not of type 'float' or 'int'."),
 			("barWidth",    0,          ValueError, "Parameter 'barWidth' isn't greater than 0 and at most 1."),
 			("barWidth",    1.1,        ValueError, "Parameter 'barWidth' isn't greater than 0 and at most 1."),
+			("valueFormat", "%d",       TypeError,  "Parameter 'valueFormat' is not callable."),
 			("parent",      "box",      TypeError,  "Parameter 'parent' is not of type 'DiagramBox'.")
 		):
 			with self.subTest(name=name, value=value):
@@ -275,10 +283,10 @@ class BarDrawings(PlotTestcase):
 		"""
 		series = [BarSeries(f"v{index}", value, BLUE) for index, value in enumerate(values, start=1)]
 		plot =   BarPlot(*self._Axes(*range, isHorizontal), series, **{"barWidth": 0.5, **arguments})
-		return Group2D(children=plot._CreateElements())
+		return Group2D(children=plot._CreateElements(STYLE))
 
 	def test_Empty(self) -> None:
-		self.assertEqual([], BarPlot(*self._Axes())._CreateElements())
+		self.assertEqual([], BarPlot(*self._Axes())._CreateElements(STYLE))
 
 	def test_Vertical(self) -> None:
 		"""A bar is in the middle of its category. Negative values grow downwards from zero."""
@@ -338,7 +346,7 @@ class BarDrawings(PlotTestcase):
 					BarSeries(f"size {value}", {"lin": value}, Fill(RGBAColor(0, 114, 178)), parent=plot)
 
 				self.assertEqual(0.3, max(abs(axis.Begin), abs(axis.End)))
-				self.assertEqual(2, len(plot._CreateElements()))
+				self.assertEqual(2, len(plot._CreateElements(STYLE)))
 
 	def test_OutOfRange(self) -> None:
 		"""The exception names the value, or the sum of stacked values."""
@@ -376,7 +384,7 @@ class BarDrawings(PlotTestcase):
 		"""A bar with a color of its own is drawn in it, the others in the color of the series."""
 		series = BarSeries("v1", {"a": 4}, BLUE)
 		Bar("b", 6, fill=GREEN, parent=series)
-		bars = BarPlot(*self._Axes(), (series, ), barWidth=0.5)._CreateElements()
+		bars = BarPlot(*self._Axes(), (series, ), barWidth=0.5)._CreateElements(STYLE)
 
 		self.assertEqual([(10, 60, 30, 100), (50, 40, 70, 100)], self._Boxes(bars))
 		self.assertEqual([BLUE, GREEN], [group.Children[0].Fill for group in bars])
@@ -484,3 +492,176 @@ class Diagrams(PlotTestcase):
 					_ = DiagramBox(self._Axes(), plots=value)
 
 				self.assertEqual(message, str(context.exception))
+
+
+class BarValues(PlotTestcase):
+	"""A bar is 20 wide, which is enough for 4 characters. A value is at the distance 2 from its bar."""
+
+	def _Draw(
+		self,
+		values:       dict[str, float],
+		range:        tuple[float, float] = (0, 10),
+		fill:         Fill = BLUE,
+		isHorizontal: bool = False,
+		others:       Nullable[dict[str, float]] = None,
+		**arguments:  Any
+	) -> list[Text]:
+		"""
+		Draw a plot of bars, and collect the written values.
+
+		:param values:       Values of the first series.
+		:param range:        Optional, begin and end of the value axis. Default: ``(0, 10)``.
+		:param fill:         Optional, color of the bars. Default: blue.
+		:param isHorizontal: Optional, if ``True``, the value axis is horizontal. Default: ``False``.
+		:param others:       Optional, values of a second series. Default: ``None``, one series.
+		:param arguments:    Further arguments of the plot.
+		:returns:            The texts.
+		"""
+		series = [BarSeries("v1", values, fill)]
+		if others is not None:
+			series.append(BarSeries("v2", others, fill))
+
+		arguments = {"barWidth": 0.5, "valueFormat": str, **arguments}
+		plot =      BarPlot(*self._Axes(*range, isHorizontal), series, **arguments)
+		drawing =   Group2D(children=plot._CreateElements(STYLE))
+		# the canvas says, that the y-axis points down
+		self._canvas = Canvas2D(YAxisDirection.Down, children=(drawing, ))
+		return [shape for group in drawing.Children for shape in group.Children if isinstance(shape, Text)]
+
+	def _CheckText(
+		self, text: Text, x: float, y: float, alignment: TextAlignment, anchor: VerticalAnchor, fill: Fill
+	) -> None:
+		"""
+		Check the position and the color of a value.
+
+		:param text:      The text.
+		:param x:         Expected horizontal position.
+		:param y:         Expected vertical position.
+		:param alignment: Expected horizontal alignment.
+		:param anchor:    Expected vertical alignment.
+		:param fill:      Expected color.
+		"""
+		self.assertAlmostEqual(x, text.Position.X)
+		self.assertAlmostEqual(y, text.Position.Y)
+		self.assertEqual((alignment, anchor, fill), (text.Alignment, text.Anchor, text.Fill))
+
+	def test_Vertical(self) -> None:
+		"""The value is at the outer end of the bar: above a positive one, and below a negative one."""
+		positive, negative = self._Draw({"a": 4, "b": -2}, (-10, 10))
+
+		self.assertEqual(("4", "-2"), (positive.Content, negative.Content))
+		self.assertIs(STYLE.SmallFont, positive.Font)
+		self._CheckText(positive, 20, 28, TextAlignment.Center, VerticalAnchor.Bottom, STYLE.TextFill)
+		self._CheckText(negative, 60, 62, TextAlignment.Center, VerticalAnchor.Top, STYLE.TextFill)
+
+	def test_Horizontal(self) -> None:
+		positive, negative = self._Draw({"a": 4, "b": -2}, (-10, 10), isHorizontal=True)
+
+		self._CheckText(positive, 72, 20, TextAlignment.Left, VerticalAnchor.Middle, STYLE.TextFill)
+		self._CheckText(negative, 38, 60, TextAlignment.Right, VerticalAnchor.Middle, STYLE.TextFill)
+
+	def test_Zero(self) -> None:
+		text, = self._Draw({"a": 0})
+
+		self._CheckText(text, 20, 98, TextAlignment.Center, VerticalAnchor.Bottom, STYLE.TextFill)
+
+	def test_Within(self) -> None:
+		"""At the end of the axis, the value is within its bar, in black or white."""
+		for fill, color in (
+			(BLUE,                                WHITE),
+			(GREEN,                               BLACK),
+			(Fill(RGBAColor(0, 0, 255, 0.3)),     STYLE.TextFill),
+			(Fill(CurrentColor()),                STYLE.TextFill),
+			(HatchFill(BLUE.Color),               STYLE.TextFill),
+			(HatchFill(BLUE.Color, background=GREEN.Color), BLACK)
+		):
+			with self.subTest(fill=fill):
+				high, low = self._Draw({"a": 10, "b": -10}, (-10, 10), fill)
+
+				self._CheckText(high, 20, 2, TextAlignment.Center, VerticalAnchor.Top, color)
+				self._CheckText(low, 60, 98, TextAlignment.Center, VerticalAnchor.Bottom, color)
+
+	def test_Within_Horizontal(self) -> None:
+		high, low = self._Draw({"a": 10, "b": -10}, (-10, 10), isHorizontal=True)
+
+		self._CheckText(high, 98, 20, TextAlignment.Right, VerticalAnchor.Middle, WHITE)
+		self._CheckText(low, 2, 60, TextAlignment.Left, VerticalAnchor.Middle, WHITE)
+
+	def test_OtherSide(self) -> None:
+		"""A short bar at the end of the axis has its value on the other side of zero."""
+		text, = self._Draw({"a": -1}, (-1, 9))
+
+		self._CheckText(text, 20, 88, TextAlignment.Center, VerticalAnchor.Bottom, STYLE.TextFill)
+
+	def test_Turned(self) -> None:
+		"""If one value is wider than its bar, all are turned. They begin or end at the bar."""
+		positive, negative = self._Draw({"a": 4.125, "b": -2}, (-10, 10))
+
+		self.assertEqual((270, 270), (positive.Rotation, negative.Rotation))
+		self._CheckText(positive, 20, 50 - 4.125 * 5 - 2, TextAlignment.Left, VerticalAnchor.Middle, STYLE.TextFill)
+		self._CheckText(negative, 60, 62, TextAlignment.Right, VerticalAnchor.Middle, STYLE.TextFill)
+
+	def test_Turned_Within(self) -> None:
+		high, _ = self._Draw({"a": 10, "b": 4.125})
+
+		self._CheckText(high, 20, 2, TextAlignment.Right, VerticalAnchor.Middle, WHITE)
+
+	def test_Stacked(self) -> None:
+		"""The values are in the middle of the bars."""
+		first, second = self._Draw({"a": 4}, others={"a": 2}, arrangement=BarArrangement.Stacked)
+
+		self._CheckText(first, 20, 75, TextAlignment.Center, VerticalAnchor.Top, WHITE)
+		self._CheckText(second, 20, 45, TextAlignment.Center, VerticalAnchor.Top, WHITE)
+
+	def test_InPlotArea(self) -> None:
+		"""No value leaves the plot area, whatever its bar is."""
+		for isHorizontal in (False, True):
+			for range in ((0, 10), (-10, 0), (-1, 9), (-5, 5)):
+				for step in (0, 0.1, 1, 2, 5, 8, 9.9, 10):
+					value = range[0] + step
+					with self.subTest(isHorizontal=isHorizontal, range=range, value=value):
+						text, = self._Draw({"a": value}, range, isHorizontal=isHorizontal, valueFormat=lambda v: f"{v:.0f}")
+						box =   text.BoundingBox
+
+						self.assertGreaterEqual(box.MinX if isHorizontal else box.MinY, 0)
+						self.assertLessEqual(box.MaxX if isHorizontal else box.MaxY, 100)
+
+	def test_Omitted(self) -> None:
+		"""A value without room isn't written. A warning names it, and the tooltip has it."""
+		for name, arguments in (
+			("bar is too narrow",        {"barWidth": 0.1}),
+			("stacked bar is too short", {"arrangement": BarArrangement.Stacked})
+		):
+			with self.subTest(name=name):
+				with WarningCollector() as warnings:
+					texts = self._Draw({"a": 1}, **arguments)
+
+				self.assertEqual([], texts)
+				self.assertEqual(1, len(warnings))
+				self.assertIsInstance(warnings[0], ValueOmittedWarning)
+				self.assertEqual("No room for the value '1' of series 'v1'.", str(warnings[0]))
+				self.assertEqual(["Got category with ID 'a'."], warnings[0].__notes__)
+				self.assertEqual(("v1", "1"), (warnings[0].Series.Name, warnings[0].Text))
+
+	def test_Diagram(self) -> None:
+		"""A diagram draws the values in its own style."""
+		axes = self._Axes()
+		box =  DiagramBox(axes, style=STYLE)
+		BarPlot(*axes, (BarSeries("v1", {"a": 4}, BLUE), ), valueFormat="{} MiB".format, parent=box)
+
+		image = SVGRenderer(box.Draw()).Render()
+		self.assertIn(">4 MiB</text>", image)
+
+	def test_EmptyText(self) -> None:
+		"""The caller can leave out values."""
+		with WarningCollector() as warnings:
+			texts = self._Draw({"a": 1, "b": 5}, valueFormat=lambda value: "" if value < 2 else str(value))
+
+		self.assertEqual(["5"], [text.Content for text in texts])
+		self.assertEqual(0, len(warnings))
+
+	def test_Tooltip(self) -> None:
+		"""The tooltip has the formatted value."""
+		plot = BarPlot(*self._Axes(), (BarSeries("v1", {"a": 4}, BLUE), ), valueFormat=lambda value: f"{value} MiB")
+
+		self.assertEqual("v1\nA: 4 MiB", plot._CreateElements(STYLE)[0].Tooltip)

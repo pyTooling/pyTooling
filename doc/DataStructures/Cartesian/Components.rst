@@ -815,6 +815,10 @@ If a value is outside of its axis, drawing the diagram raises an
 
 In an SVG image, each shape of a value has a tooltip with the name of the series, the key and the value.
 
+Parameter ``valueFormat`` is a function, which formats a value as text. With it, the values are written at their shapes:
+``valueFormat=str`` writes them as they are. If the function returns an empty text, this value isn't written. The font
+is the one of the tick labels.
+
 
 .. _STRUCT/Cartesian2D/Components/BarPlot:
 
@@ -874,6 +878,32 @@ A single bar can have a color of its own. It's added to the series as a
 A bar begins at zero, and grows to the side of its value. If zero isn't on the value axis, the bars begin at the end of
 the axis, and a :class:`~pyTooling.Cartesian2D.Components.Plot.TruncatedBarsWarning` is reported to a
 :class:`~pyTooling.Warning.WarningCollector`.
+
+A value is written at the outer end of its bar: above a positive value, and below a negative one. At the end of the plot
+area, it's written within the bar, in black or white. If the bar is too short, it's written on the other side of zero.
+If one value is wider than its vertical bar, all values are turned, and read from bottom to top.
+
+.. pytooling:canvas::
+   :caption: Values at the bars. The function adds the sign and the unit.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram import AxisSide, Category, CategoryAxis, DiagramBox, NumberAxis
+   from pyTooling.Cartesian2D.Components.Plot    import BarPlot, BarSeries
+
+   names =    (Category(name, categoryID=name) for name in ("Linux", "Windows", "macOS", "FreeBSD"))
+   platform = CategoryAxis(60, names, side=AxisSide.Bottom)
+   change =   NumberAxis(-10, 15, 120, title="change", unit="%")
+   box =      DiagramBox((platform, change), title="Runtime compared to the last release")
+
+   plot =   BarPlot(platform, change, valueFormat=lambda value: f"{value:+} %", parent=box)
+   values = {"Linux": 8, "Windows": -6.5, "macOS": 15, "FreeBSD": -0.5}
+   BarSeries("v1.1", values, Fill(RGBAColor(0, 114, 178)), parent=plot)
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+The value of a stacked bar is written in its middle. If a bar has no room for its value, the value isn't written, and a
+:class:`~pyTooling.Cartesian2D.Components.Plot.ValueOmittedWarning` is reported. The tooltip still has the value.
 
 Parameter ``arrangement`` is a :class:`~pyTooling.Cartesian2D.Components.Plot.BarArrangement`. With
 ``BarArrangement.Stacked``, a bar begins at the end of the one before. Positive and negative values are stacked on both

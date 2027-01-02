@@ -41,7 +41,7 @@ values of its series into shapes by two axes of the diagram.
    memory =   NumberAxis(0, 1000, 120, title="memory", unit="MiB")
    box =      DiagramBox((platform, memory))
 
-   plot = BarPlot(platform, memory, parent=box)
+   plot = BarPlot(platform, memory, valueFormat=str, parent=box)
    BarSeries("v1.0", {"lin": 812, "mac": 977}, Fill(RGBAColor(0, 114, 178)), parent=plot)
 
 .. hint::
@@ -57,7 +57,7 @@ from __future__                               import annotations
 
 from enum                                     import Enum
 from math                                     import isfinite
-from typing                                   import ClassVar, Generic, Hashable, Iterable, Mapping, \
+from typing                                   import Callable, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                                      Optional as Nullable, TypeVar
 
 from pyTooling.Decorators                     import InheritDocString, export, readonly
@@ -67,12 +67,17 @@ from pyTooling.Common                         import getFullyQualifiedName
 from pyTooling.Warning                        import Warning, WarningCollector
 from pyTooling.Cartesian2D                    import AlreadyOwnedError, Cartesian2DError, Element2D
 from pyTooling.Cartesian2D.Groups             import Group2D
-from pyTooling.Cartesian2D.Drawing            import Fill, Rectangle
+from pyTooling.Cartesian2D.Drawing            import CurrentColor, Fill, PatternFill, RGBAColor, Rectangle, Text, \
+                                                     TextAlignment, VerticalAnchor
 from pyTooling.Cartesian2D.Components.Diagram import Axis, CategoryAxis, DiagramBox, OutOfRangeError, PlotElement, \
                                                      RangeAxis
+from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
 
 
-__all__ = ["SeriesType"]
+__all__ = ["ValueFormat", "SeriesType"]
+
+ValueFormat = Callable[[float], str]
+"""A function, which formats a value as the text drawn beside it, like :class:`str`."""
 
 SeriesType = TypeVar("SeriesType", bound="Series")
 """Type variable for the series of a plot."""
@@ -101,6 +106,51 @@ class TruncatedBarsWarning(Warning):
 	   It's a non-critical warning: without a :class:`~pyTooling.Warning.WarningCollector` up the call-hierarchy, it's
 	   dropped silently.
 	"""
+
+
+@export
+class ValueOmittedWarning(Warning):
+	"""
+	Warning emitted when the text of a value isn't drawn, because there is no room for it.
+
+	.. attention::
+
+	   It's a non-critical warning: without a :class:`~pyTooling.Warning.WarningCollector` up the call-hierarchy, it's
+	   dropped silently. The value is still in the tooltip of its shape in an SVG image.
+	"""
+
+	_series: _Series  #: The series, the value belongs to.
+	_text:   str      #: The text, which isn't drawn.
+
+	def __init__(self, message: str, /, *, series: _Series, text: str) -> None:
+		"""
+		Initializes the warning with the series and the text.
+
+		:param message: The warning's message.
+		:param series:  The series, the value belongs to.
+		:param text:    The text, which isn't drawn.
+		"""
+		super().__init__(message)
+		self._series = series
+		self._text =   text
+
+	@readonly
+	def Series(self) -> _Series:
+		"""
+		Read-only property to access the series, the value belongs to (:attr:`_series`).
+
+		:returns: The series.
+		"""
+		return self._series
+
+	@readonly
+	def Text(self) -> str:
+		"""
+		Read-only property to access the text, which isn't drawn (:attr:`_text`).
+
+		:returns: The text.
+		"""
+		return self._text
 
 
 @export
@@ -215,6 +265,10 @@ class Series(metaclass=ExtendedType, slots=True):
 		return self._parent
 
 
+_Series = Series
+"""Alias of :class:`Series` for annotations in a class with a property named ``Series``, which the class body binds."""
+
+
 @export
 @abstractclass
 class Plot(PlotElement, Generic[SeriesType]):
@@ -222,6 +276,9 @@ class Plot(PlotElement, Generic[SeriesType]):
 	Abstract base-class of a plot: several series, whose values are drawn by an axis of keys and an axis of values.
 
 	A key is what the method ``Position`` of its axis takes: the ID of a category, or a number.
+
+	A value can be written beside its shape. Parameter ``valueFormat`` is the function, which formats it, e.g.
+	``valueFormat=str``. If it returns an empty text, the value isn't written.
 	"""
 
 	_AXES:        ClassVar[tuple[tuple[str, type[Axis]], ...]] = (
@@ -229,16 +286,19 @@ class Plot(PlotElement, Generic[SeriesType]):
 		("valueAxis", RangeAxis)
 	)                                     #: Parameter name and type of both axes.
 	_SERIES_TYPE: ClassVar[type[Series]]  #: Type of the series of this plot.
+	_TEXT_GAP:    ClassVar[float] = 2.0   #: Distance of a value from its shape.
 
-	_series: list[SeriesType]  #: Series of the plot, from back to front.
+	_series:      list[SeriesType]       #: Series of the plot, from back to front.
+	_valueFormat: Nullable[ValueFormat]  #: Function formatting a value, or ``None``, if values aren't written.
 
 	def __init__(
 		self,
-		keyAxis:   Axis,
-		valueAxis: RangeAxis,
-		series:    Nullable[Iterable[SeriesType]] = None,
+		keyAxis:     Axis,
+		valueAxis:   RangeAxis,
+		series:      Nullable[Iterable[SeriesType]] = None,
 		*,
-		parent:    Nullable[DiagramBox] = None
+		valueFormat: Nullable[ValueFormat] = None,
+		parent:      Nullable[DiagramBox] = None
 	) -> None:
 		"""
 		Initializes a plot from its axes and series; the derived class registers itself in its parent.
@@ -246,6 +306,8 @@ class Plot(PlotElement, Generic[SeriesType]):
 		:param keyAxis:            Axis of the keys.
 		:param valueAxis:          Axis of the values, perpendicular to the other one.
 		:param series:             Optional, series of the plot. Default: ``None``, no series.
+		:param valueFormat:        Optional, function formatting a value, which is written beside its shape. Default:
+		                           ``None``, values aren't written.
 		:param parent:             Optional, the diagram this plot is added to. Default: ``None``, no parent.
 		:raises ValueError:        If parameter 'keyAxis' is None.
 		:raises TypeError:         If parameter 'keyAxis' is not of the needed type of axis.
@@ -257,6 +319,7 @@ class Plot(PlotElement, Generic[SeriesType]):
 		:raises ValueError:        If an element of parameter 'series' is None.
 		:raises TypeError:         If an element of parameter 'series' is not of the plot's type of series.
 		:raises AlreadyOwnedError: If an element of parameter 'series' belongs to a plot already.
+		:raises TypeError:         If parameter 'valueFormat' is not callable.
 		:raises TypeError:         If parameter 'parent' is not of type
 		                           :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox`.
 		"""
@@ -267,7 +330,13 @@ class Plot(PlotElement, Generic[SeriesType]):
 			ex.add_note(f"Got type '{getFullyQualifiedName(series)}'.")
 			raise ex
 
-		self._series = []
+		if valueFormat is not None and not callable(valueFormat):
+			ex = TypeError("Parameter 'valueFormat' is not callable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(valueFormat)}'.")
+			raise ex
+
+		self._series =      []
+		self._valueFormat = valueFormat
 
 		if series is not None:
 			for element in series:
@@ -331,7 +400,8 @@ class Plot(PlotElement, Generic[SeriesType]):
 		"""
 		axis = self._axis
 		name = axis._categoriesByID[key]._name if isinstance(axis, CategoryAxis) else key
-		return f"{series._name}\n{name}: {value}"
+		text = str(value) if self._valueFormat is None else self._valueFormat(value)
+		return f"{series._name}\n{name}: {text}"
 
 
 @export
@@ -552,6 +622,11 @@ class BarPlot(Plot[BarSeries]):
 	A bar begins at zero, and ends at its value, so bars of negative values grow to the other side. The bars of several
 	series are beside each other, or stacked (:class:`BarArrangement`).
 
+	A value is written at the outer end of its bar. If it doesn't fit into the plot area there, it's written within the
+	bar, or on the other side of zero. If one value is wider than a vertical bar, all values are turned, and read from
+	bottom to top. The value of a stacked bar is written in its middle. A value without room isn't written, and a
+	:class:`ValueOmittedWarning` reports it.
+
 	In an SVG image, each bar has a tooltip with the name of the series, the name of the category, and the value.
 	"""
 
@@ -574,6 +649,7 @@ class BarPlot(Plot[BarSeries]):
 		*,
 		arrangement: BarArrangement = BarArrangement.SideBySide,
 		barWidth:    float = 0.7,
+		valueFormat: Nullable[ValueFormat] = None,
 		parent:      Nullable[DiagramBox] = None
 	) -> None:
 		"""
@@ -586,6 +662,8 @@ class BarPlot(Plot[BarSeries]):
 		                               ``BarArrangement.SideBySide``.
 		:param barWidth:               Optional, width of all bars of a category, relative to the size of the category.
 		                               Default: ``0.7``.
+		:param valueFormat:            Optional, function formatting a value, which is written at its bar. Default:
+		                               ``None``, values aren't written.
 		:param parent:                 Optional, the diagram this plot is added to. Default: ``None``, no parent.
 		:raises ValueError:            If parameter 'keyAxis' is None.
 		:raises TypeError:             If parameter 'keyAxis' is not of type
@@ -603,11 +681,12 @@ class BarPlot(Plot[BarSeries]):
 		:raises ValueError:            If parameter 'barWidth' is None.
 		:raises TypeError:             If parameter 'barWidth' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:            If parameter 'barWidth' isn't greater than 0 and at most 1.
+		:raises TypeError:             If parameter 'valueFormat' is not callable.
 		:raises TypeError:             If parameter 'parent' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox`.
 		:raises NotInSameDiagramError: If an axis isn't an axis of parameter 'parent'.
 		"""
-		super().__init__(keyAxis, valueAxis, series, parent=parent)
+		super().__init__(keyAxis, valueAxis, series, valueFormat=valueFormat, parent=parent)
 
 		if arrangement is None:
 			raise ValueError("Parameter 'arrangement' is None.")
@@ -652,7 +731,7 @@ class BarPlot(Plot[BarSeries]):
 		return self._barWidth
 
 	@InheritDocString(PlotElement)
-	def _CreateElements(self) -> list[Element2D[float]]:
+	def _CreateElements(self, style: DiagramStyle) -> list[Element2D[float]]:
 		if len(self._series) == 0:
 			return []
 
@@ -670,6 +749,7 @@ class BarPlot(Plot[BarSeries]):
 		if not isStacked:
 			room /= len(self._series)
 
+		isTurned = self._axis.IsHorizontal and self._WidestValue(style) > room
 		ends: dict[tuple[Hashable, bool], float] = {}
 		bars: list[Element2D[float]] = []
 		for index, series in enumerate(self._series):
@@ -692,31 +772,52 @@ class BarPlot(Plot[BarSeries]):
 					raise ex
 
 				begin = valueAxis.Position(base if begin == 0 else begin)
-				bars.append(self._CreateBar(series, key, value, left, room, begin, valueAxis.Position(end)))
+				bars.append(
+					self._CreateBar(style, series, key, value, left, room, begin, valueAxis.Position(end), isTurned)
+				)
 
 		return bars
 
+	def _WidestValue(self, style: DiagramStyle) -> float:
+		"""
+		Compute the width of the widest value.
+
+		:param style: The style of the diagram.
+		:returns:     The width, or ``0``, if values aren't written.
+		"""
+		if self._valueFormat is None:
+			return 0
+
+		return max((
+			Axis._TextWidth(self._valueFormat(value), style._smallFont)
+			for series in self._series for value in series._values.values() if value is not None
+		), default=0)
+
 	def _CreateBar(
 		self,
-		series: BarSeries,
-		key:    Hashable,
-		value:  float,
-		left:   float,
-		room:   float,
-		begin:  float,
-		end:    float
+		style:    DiagramStyle,
+		series:   BarSeries,
+		key:      Hashable,
+		value:    float,
+		left:     float,
+		room:     float,
+		begin:    float,
+		end:      float,
+		isTurned: bool
 	) -> Group2D[float]:
 		"""
-		Draw a bar.
+		Draw a bar with its value.
 
-		:param series: The series.
-		:param key:    ID of the category.
-		:param value:  The value.
-		:param left:   Coordinate on the category axis, at which the room of the bar begins.
-		:param room:   Width of the room.
-		:param begin:  Coordinate on the value axis, at which the bar begins.
-		:param end:    Coordinate on the value axis, at which the bar ends.
-		:returns:      A new group with a tooltip.
+		:param style:    The style of the diagram.
+		:param series:   The series.
+		:param key:      ID of the category.
+		:param value:    The value.
+		:param left:     Coordinate on the category axis, at which the room of the bar begins.
+		:param room:     Width of the room.
+		:param begin:    Coordinate on the value axis, at which the bar begins.
+		:param end:      Coordinate on the value axis, at which the bar ends.
+		:param isTurned: ``True``, if the value is read from bottom to top.
+		:returns:        A new group with a tooltip.
 		"""
 		shapes: list[Element2D[float]] = []
 		# a rectangle without a height isn't allowed
@@ -731,7 +832,118 @@ class BarPlot(Plot[BarSeries]):
 				fill=series._FillOf(key)
 			))
 
+		if self._valueFormat is not None and (content := self._valueFormat(value)) != "":
+			middle = left + room / 2
+			text =   self._CreateValue(style, content, series._FillOf(key), value, middle, room, begin, end, isTurned)
+			if text is not None:
+				shapes.append(text)
+			else:
+				message = f"No room for the value '{content}' of series '{series._name}'."
+				WarningCollector.Raise(
+					ValueOmittedWarning(message, series=series, text=content), notes=f"Got category with ID '{key}'."
+				)
+
 		return Group2D(children=shapes, tooltip=self._CreateTooltip(series, key, value))
+
+	def _CreateValue(
+		self,
+		style:    DiagramStyle,
+		content:  str,
+		barFill:  _Fill,
+		value:    float,
+		middle:   float,
+		room:     float,
+		begin:    float,
+		end:      float,
+		isTurned: bool
+	) -> Nullable[Text[float]]:
+		"""
+		Write a value at its bar.
+
+		:param style:    The style of the diagram.
+		:param content:  The formatted value.
+		:param barFill:  Color of the bar.
+		:param value:    The value.
+		:param middle:   Coordinate of the bar's middle on the category axis.
+		:param room:     Width of the bar's room.
+		:param begin:    Coordinate on the value axis, at which the bar begins.
+		:param end:      Coordinate on the value axis, at which the bar ends.
+		:param isTurned: ``True``, if the value is read from bottom to top.
+		:returns:        A new text, or ``None``, if there is no room.
+		"""
+		font =   style._smallFont
+		width =  Axis._TextWidth(content, font)
+		isHigh = self._axis.IsHorizontal and not isTurned
+		size =   font._size if isHigh else width
+		if (width if isHigh else font._size) > room:
+			return None
+
+		gap =       self._TEXT_GAP
+		isUpwards = self._axis.IsHorizontal
+		direction = -1 if (value >= 0) == isUpwards else 1
+		if self._arrangement is BarArrangement.Stacked:
+			if abs(end - begin) < size + gap:
+				return None
+
+			edge =      (begin + end - size) / 2
+			direction = 1
+			fill =      self._ContrastFill(barFill, style)
+		else:
+			edge = end + direction * gap
+			fill = style._textFill
+			if not self._IsInside(edge + direction * size):
+				if abs(end - begin) >= size + 2 * gap:
+					edge = end - direction * gap
+					fill = self._ContrastFill(barFill, style)
+				elif self._IsInside(begin - direction * (gap + size)):
+					edge = begin - direction * gap
+				else:
+					return None
+
+				direction = -direction
+
+		if isHigh:
+			alignment = TextAlignment.Center
+			anchor =    VerticalAnchor.Bottom if direction < 0 else VerticalAnchor.Top
+		else:
+			alignment = TextAlignment.Left if (direction > 0) != isTurned else TextAlignment.Right
+			anchor =    VerticalAnchor.Middle
+
+		return Text(
+			self._At(middle, edge), content, font=font, fill=fill, alignment=alignment, anchor=anchor,
+			rotation=-90 if isTurned else 0
+		)
+
+	def _IsInside(self, position: float) -> bool:
+		"""
+		Check if a coordinate is on the value axis.
+
+		:param position: The coordinate.
+		:returns:        ``True``, if it's in the plot area.
+		"""
+		return -1e-6 <= position <= self._crossedAxis._length + 1e-6
+
+	@staticmethod
+	def _ContrastFill(fill: Fill, style: DiagramStyle) -> Fill:
+		"""
+		Choose the color of a text on a bar: black or white, whichever has the higher contrast.
+
+		:param fill:  Color of the bar.
+		:param style: Style of the diagram.
+		:returns:     The color. On a translucent bar, on a pattern without a background, and on a bar in the color of the
+		              page's text, it's the one of the style.
+		"""
+		color = fill._background if isinstance(fill, PatternFill) else fill._color
+		if color is None or isinstance(color, CurrentColor) or (color := color.ToRGBA())._alpha < 0.5:
+			return style._textFill
+
+		red, green, blue = (
+			level / 12.92 if level <= 0.03928 else ((level + 0.055) / 1.055) ** 2.4
+			for level in (color._red / 255, color._green / 255, color._blue / 255)
+		)
+		# the relative luminance of WCAG 2: black and white have the same contrast at 0.179
+		isBright = 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.179
+		return Fill(RGBAColor(0, 0, 0)) if isBright else Fill(RGBAColor(255, 255, 255))
 
 
 # the series and the plots refer to each other, so the type of the parent is set below both classes
