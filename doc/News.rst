@@ -38,7 +38,8 @@ Version 10.x (2026)
      * :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox` draws up to four axes, grid lines, stripes, titles
        and a legend around a plot area. The data is drawn by plots, or by shapes of the caller. Its parts have CSS
        classes in an SVG image. If there are negative values, the axes cross each other at zero
-       (:ref:`STRUCT/Cartesian2D/Components/DiagramCrossing`).
+       (:ref:`STRUCT/Cartesian2D/Components/DiagramCrossing`). The legend is below the diagram, or in a corner of the
+       plot area (:ref:`STRUCT/Cartesian2D/Components/DiagramLegend`).
      * :class:`~pyTooling.Cartesian2D.Components.Plot.BarPlot` draws the values of several series as vertical or
        horizontal bars, beside each other or stacked. A single bar can have a color of its own, and
        the values can be written at the bars (:ref:`STRUCT/Cartesian2D/Components/BarPlot`).

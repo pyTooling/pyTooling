@@ -73,11 +73,12 @@ from pyTooling.Exceptions                   import DuplicateElementError, Elemen
                                                    NotInSameHierarchyError
 from pyTooling.MetaClasses                  import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common                       import getFullyQualifiedName
-from pyTooling.Cartesian2D                  import AlreadyOwnedError, Cartesian2DError, Element2D, Offset2D, Point2D, \
-                                                   Size2D
+from pyTooling.Warning                      import Warning, WarningCollector
+from pyTooling.Cartesian2D                  import AlreadyOwnedError, BoundingBox2D, Cartesian2DError, Element2D, \
+                                                   Offset2D, Point2D, Size2D
 from pyTooling.Cartesian2D.Groups           import Canvas2D, Group2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing          import Fill, Font, LineSegment2D, Rectangle, Text, TextAlignment, \
-                                                   VerticalAnchor
+from pyTooling.Cartesian2D.Drawing          import Fill, Font, LineSegment2D, Polyline, Rectangle, Text, \
+                                                   TextAlignment, VerticalAnchor
 from pyTooling.Cartesian2D.Components       import Component
 from pyTooling.Cartesian2D.Components.Style import DiagramStyle, TextStyle
 
@@ -123,6 +124,39 @@ class OutOfRangeError(Cartesian2DError):
 
 
 @export
+class LegendOverlapWarning(Warning):
+	"""
+	Warning emitted when a diagram is drawn, whose legend covers shapes in the plot area, or is larger than the plot area.
+
+	.. attention::
+
+	   It's a non-critical warning: without a :class:`~pyTooling.Warning.WarningCollector` up the call-hierarchy, it's
+	   dropped silently. The legend is drawn nevertheless.
+	"""
+
+	_shapeCount: int  #: Number of the covered shapes and parts of a line.
+
+	def __init__(self, message: str, /, *, shapeCount: int) -> None:
+		"""
+		Initializes the warning with the number of covered shapes.
+
+		:param message:    The warning's message.
+		:param shapeCount: Number of the covered shapes and parts of a line.
+		"""
+		super().__init__(message)
+		self._shapeCount = shapeCount
+
+	@readonly
+	def ShapeCount(self) -> int:
+		"""
+		Read-only property to access the number of the covered shapes and parts of a line (:attr:`_shapeCount`).
+
+		:returns: The number. It's ``0``, if the legend is only larger than the plot area.
+		"""
+		return self._shapeCount
+
+
+@export
 class AxisSide(Flag):
 	"""The sides of the plot area, at which an axis is drawn. A long diagram can have the same axis on both sides."""
 
@@ -142,6 +176,21 @@ class AxisCrossing(Enum):
 
 	Side = 0  #: At the side of the plot area.
 	Zero = 1  #: At the zero of the crossed axis, if it's between its ends, else at the side of the plot area.
+
+
+@export
+class LegendPosition(Enum):
+	"""
+	The position of a diagram's legend: below the diagram, or in a corner of the plot area.
+
+	In a corner, the legend is in front of the data, and the grid lines end at it.
+	"""
+
+	Below =      0  #: Below the diagram, in a room of its own.
+	UpperRight = 1  #: In the upper right corner of the plot area.
+	UpperLeft =  2  #: In the upper left corner of the plot area.
+	LowerLeft =  3  #: In the lower left corner of the plot area.
+	LowerRight = 4  #: In the lower right corner of the plot area.
 
 
 @export
@@ -192,6 +241,9 @@ _TimeUnit = TimeUnit
 """
 Alias of :class:`TimeUnit` for annotations in a class with a property named ``TimeUnit``, which the class body binds.
 """
+
+_LegendPosition = LegendPosition
+"""Alias of :class:`LegendPosition` for the same reason."""
 
 
 @export
@@ -2127,7 +2179,7 @@ class PlotElement(metaclass=ExtendedType, slots=True):
 @export
 class DiagramBox(Component):
 	"""
-	A diagram: axes around a plot area, a title above, and a legend below.
+	A diagram: axes around a plot area, a title above, and a legend below or in a corner of the plot area.
 
 	A diagram has at least one horizontal axis at the top or bottom, and at least one vertical axis on the left or right.
 	Opposite sides can have the same axis, or two different ones of the same length.
@@ -2145,28 +2197,30 @@ class DiagramBox(Component):
 	sticky group is its background: a transparent area, which a stylesheet can fill.
 	"""
 
-	_axes:          dict[AxisSide, Axis]  #: Axis at each side, by a single side.
-	_title:         Nullable[str]         #: Title above the diagram, or ``None``.
-	_legend:        Nullable[Component]   #: Legend below the diagram, or ``None``.
-	_plots:         list[PlotElement]     #: Plots drawing the data, from back to front.
-	_style:         DiagramStyle          #: Style of the diagram.
-	_plotArea:      Group2D[float]        #: Shapes in the plot area, a child of a canvas, whose y-axis points down.
-	_corner:        Offset2D[float]       #: Upper left corner of the plot area.
-	_plotSize:      Size2D[float]         #: Size of the plot area.
-	_rooms:         dict[AxisSide, float] #: Room at each side of the plot area.
-	_leftOverhang:  float                 #: How far the labels of the horizontal axes reach to the left of the plot area.
-	_rightOverhang: float                 #: How far they reach to the right of the plot area.
-	_upperOverhang: float                 #: How far the labels of the vertical axes reach above the plot area.
-	_lowerOverhang: float                 #: How far they reach below the plot area.
+	_axes:           dict[AxisSide, Axis]   #: Axis at each side, by a single side.
+	_plots:          list[PlotElement]      #: Plots drawing the data, from back to front.
+	_title:          Nullable[str]          #: Title above the diagram, or ``None``.
+	_legend:         Nullable[Component]    #: Legend of the diagram, or ``None``.
+	_legendPosition: _LegendPosition        #: Position of the legend.
+	_style:          DiagramStyle           #: Style of the diagram.
+	_plotArea:       Group2D[float]         #: Shapes in the plot area, a child of a canvas, whose y-axis points down.
+	_corner:         Offset2D[float]        #: Upper left corner of the plot area.
+	_plotSize:       Size2D[float]          #: Size of the plot area.
+	_rooms:          dict[AxisSide, float]  #: Room at each side of the plot area.
+	_leftOverhang:   float                  #: How far the labels of the horizontal axes reach beyond the left side.
+	_rightOverhang:  float                  #: How far they reach beyond the right side.
+	_upperOverhang:  float                  #: How far the labels of the vertical axes reach above the plot area.
+	_lowerOverhang:  float                  #: How far they reach below the plot area.
 
 	def __init__(
 		self,
-		axes:   Nullable[Iterable[Axis]] = None,
+		axes:           Nullable[Iterable[Axis]] = None,
 		*,
-		plots:  Nullable[Iterable[PlotElement]] = None,
-		title:  Nullable[str] = None,
-		legend: Nullable[Component] = None,
-		style:  Nullable[DiagramStyle] = None
+		plots:          Nullable[Iterable[PlotElement]] = None,
+		title:          Nullable[str] = None,
+		legend:         Nullable[Component] = None,
+		legendPosition: _LegendPosition = LegendPosition.Below,
+		style:          Nullable[DiagramStyle] = None
 	) -> None:
 		"""
 		Initializes a diagram with its axes, plots, title and legend.
@@ -2176,9 +2230,11 @@ class DiagramBox(Component):
 		:param plots:                  Optional, plots drawing the data by these axes, from back to front. Default:
 		                               ``None``, no plots.
 		:param title:                  Optional, title above the diagram. Default: ``None``, no title.
-		:param legend:                 Optional, component below the diagram explaining it, like a
+		:param legend:                 Optional, component explaining the diagram, like a
 		                               :class:`~pyTooling.Cartesian2D.Components.Structure.StructureBox`. Default: ``None``,
 		                               no legend.
+		:param legendPosition:         Optional, position of the legend: below the diagram, or in a corner of the plot area.
+		                               Default: ``LegendPosition.Below``.
 		:param style:                  Optional, style of the diagram. Default: ``None``, the default style.
 		:raises TypeError:             If parameter 'axes' is not iterable.
 		:raises ValueError:            If an element of parameter 'axes' is None.
@@ -2194,6 +2250,8 @@ class DiagramBox(Component):
 		:raises ValueError:            If parameter 'title' is empty.
 		:raises TypeError:             If parameter 'legend' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Components.Component`.
+		:raises ValueError:            If parameter 'legendPosition' is None.
+		:raises TypeError:             If parameter 'legendPosition' is not of type :class:`LegendPosition`.
 		:raises TypeError:             If parameter 'style' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
 		"""
@@ -2222,17 +2280,25 @@ class DiagramBox(Component):
 			ex.add_note(f"Got type '{getFullyQualifiedName(legend)}'.")
 			raise ex
 
+		if legendPosition is None:
+			raise ValueError("Parameter 'legendPosition' is None.")
+		elif not isinstance(legendPosition, LegendPosition):
+			ex = TypeError("Parameter 'legendPosition' is not of type 'LegendPosition'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(legendPosition)}'.")
+			raise ex
+
 		if style is not None and not isinstance(style, DiagramStyle):
 			ex = TypeError("Parameter 'style' is not of type 'DiagramStyle'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
 			raise ex
 
-		self._axes =     {}
-		self._plots =    []
-		self._title =    title
-		self._legend =   legend
-		self._style =    DiagramStyle() if style is None else style
-		self._plotArea = Group2D(parent=Canvas2D(YAxisDirection.Down))
+		self._axes =           {}
+		self._plots =          []
+		self._title =          title
+		self._legend =         legend
+		self._legendPosition = legendPosition
+		self._style =          DiagramStyle() if style is None else style
+		self._plotArea =       Group2D(parent=Canvas2D(YAxisDirection.Down))
 
 		if axes is not None:
 			for axis in axes:
@@ -2312,11 +2378,20 @@ class DiagramBox(Component):
 	@readonly
 	def Legend(self) -> Nullable[Component]:
 		"""
-		Read-only property to access the legend below the diagram (:attr:`_legend`).
+		Read-only property to access the legend (:attr:`_legend`).
 
 		:returns: The legend, or ``None``, if the diagram has no legend.
 		"""
 		return self._legend
+
+	@readonly
+	def LegendPosition(self) -> _LegendPosition:
+		"""
+		Read-only property to access the position of the legend (:attr:`_legendPosition`).
+
+		:returns: The position.
+		"""
+		return self._legendPosition
 
 	@readonly
 	def Style(self) -> DiagramStyle:
@@ -2491,7 +2566,7 @@ class DiagramBox(Component):
 			totalWidth = max(totalWidth, style._padding + Axis._TextWidth(self._title, style._titleFont))
 
 		bottom = top + height + rooms[AxisSide.Bottom]
-		if self._legend is not None:
+		if self._legend is not None and self._legendPosition is LegendPosition.Below:
 			legendSize = self._legend.Size
 			bottom +=    2 * style._padding + legendSize._height
 			totalWidth = max(totalWidth, legendSize._width)
@@ -2507,7 +2582,13 @@ class DiagramBox(Component):
 	@InheritDocString(Component)
 	def _CreateElements(self) -> list[Element2D[float]]:
 		style =           self._style
-		elements =        [self._CreatePlot()]
+		plots =           [
+			Group2D(children=plot._CreateElements(style), cssClasses=(plot._CSS_CLASS, )) for plot in self._plots
+		]
+		if self._legend is not None and self._legendPosition is not LegendPosition.Below:
+			self._CheckLegend(self._LegendBox(), plots)
+
+		elements =        [self._CreatePlot(plots)]
 		verticalSides =   [side for side in (AxisSide.Right, AxisSide.Left) if side in self._axes]
 		horizontalSides = [side for side in (AxisSide.Top, AxisSide.Bottom) if side in self._axes]
 		for side in verticalSides:
@@ -2528,11 +2609,116 @@ class DiagramBox(Component):
 			))
 
 		if self._legend is not None:
-			elements.append(self._legend.Draw(
-				Offset2D(0, self._size._height - self._legend.Size._height), cssClasses=("pytooling-diagram-legend", )
-			))
+			if self._legendPosition is LegendPosition.Below:
+				offset = Offset2D(0, self._size._height - self._legend.Size._height)
+			else:
+				box =    self._LegendBox()
+				offset = Offset2D(self._corner._xOffset + box._minX, self._corner._yOffset + box._minY)
+
+			elements.append(self._legend.Draw(offset, cssClasses=("pytooling-diagram-legend", )))
 
 		return elements
+
+	def _LegendBox(self) -> BoundingBox2D[float]:
+		"""
+		Compute the place of the legend in a corner of the plot area.
+
+		:returns: The box, whose coordinates are relative to the plot area.
+		"""
+		padding = self._style._padding
+		size =    self._legend.Size
+		left =    padding
+		top =     padding
+		if self._legendPosition in (LegendPosition.UpperRight, LegendPosition.LowerRight):
+			left = self._plotSize._width - padding - size._width
+
+		if self._legendPosition in (LegendPosition.LowerLeft, LegendPosition.LowerRight):
+			top = self._plotSize._height - padding - size._height
+
+		return BoundingBox2D(left, top, left + size._width, top + size._height)
+
+	def _CheckLegend(self, box: BoundingBox2D[float], plots: Iterable[Group2D[float]]) -> None:
+		"""
+		Report a legend in the plot area, which covers shapes, or is larger than the plot area.
+
+		:param box:   Place of the legend.
+		:param plots: The drawn plots, whose origin is the upper left corner of the plot area.
+		"""
+		size = self._plotSize
+		if box._minX < 0 or box._minY < 0 or box._maxX > size._width or box._maxY > size._height:
+			WarningCollector.Raise(
+				LegendOverlapWarning("Legend is larger than the plot area.", shapeCount=0),
+				notes="Use 'LegendPosition.Below', or a longer axis."
+			)
+
+		count = sum(self._CountCovered(group, 0, 0, box) for group in (*plots, self._plotArea))
+		if count > 0:
+			WarningCollector.Raise(
+				LegendOverlapWarning(f"Legend covers {count} shapes in the plot area.", shapeCount=count),
+				notes="Use another corner, 'LegendPosition.Below', or a wider range of an axis."
+			)
+
+	@classmethod
+	def _CountCovered(cls, group: Group2D[float], left: float, top: float, box: BoundingBox2D[float]) -> int:
+		"""
+		Count the shapes of a group, which are within a box.
+
+		Each part of a polyline is checked on its own. Of each other shape, and of a rotated group, the bounding box is
+		checked.
+
+		:param group: The group.
+		:param left:  Horizontal offset of the group in the plot area.
+		:param top:   Vertical offset of the group in the plot area.
+		:param box:   The box in the plot area.
+		:returns:     The number of shapes and parts of polylines.
+		"""
+		count = 0
+		for child in group._children:
+			if isinstance(child, Group2D) and (len(child._children) == 0 or child._rotation == 0):
+				count += cls._CountCovered(child, left + child._offset._xOffset, top + child._offset._yOffset, box)
+			elif isinstance(child, (LineSegment2D, Polyline)):
+				points = (child._start, child._end) if isinstance(child, LineSegment2D) else child._points
+				count += sum(
+					box._IsTouchedBy(left + start._x, top + start._y, left + end._x, top + end._y)
+					for start, end in zip(points, points[1:])
+				)
+			else:
+				bounds = child.BoundingBox
+				count += box.HasOverlap(BoundingBox2D(
+					left + bounds._minX, top + bounds._minY, left + bounds._maxX, top + bounds._maxY
+				))
+
+		return count
+
+	@staticmethod
+	def _CutLine(line: LineSegment2D[float], box: BoundingBox2D[float]) -> list[LineSegment2D[float]]:
+		"""
+		Cut out the part of a horizontal or vertical line, which is within a box.
+
+		:param line: The line.
+		:param box:  The box.
+		:returns:    A list of the line, if it's outside of the box, else of the parts on both sides of the box.
+		"""
+		start = line._start
+		end =   line._end
+		if not box._IsTouchedBy(start._x, start._y, end._x, end._y):
+			return [line]
+
+		if start._x == end._x:
+			parts = (
+				((start._x, start._y), (start._x, box._minY)),
+				((start._x, box._maxY), (start._x, end._y))
+			)
+		else:
+			parts = (
+				((start._x, start._y), (box._minX, start._y)),
+				((box._maxX, start._y), (end._x, start._y))
+			)
+
+		return [
+			LineSegment2D(Point2D(*first), Point2D(*last), stroke=line._stroke)
+			for first, last in parts if first[0] < last[0] or first[1] < last[1]
+		]
 
 	@staticmethod
 	def _CreateBackground(minX: float, minY: float, maxX: float, maxY: float) -> Group2D[float]:
@@ -2547,14 +2733,13 @@ class DiagramBox(Component):
 		"""
 		return Group2D(children=(Axis._CreateArea(minX, minY, maxX, maxY), ), cssClasses=("pytooling-sticky-background", ))
 
-	def _CreatePlot(self) -> Group2D[float]:
+	def _CreatePlot(self, plots: Iterable[Group2D[float]]) -> Group2D[float]:
 		"""
 		Create the plot area: its transparent area, the stripes, the grid lines, the plots, the shapes of the caller, and
 		the lines of the axes, which cross each other at zero.
 
-		:returns:                      A new group.
-		:raises CategoryNotFoundError: If a plot uses a category, which its axis doesn't have.
-		:raises OutOfRangeError:       If a plot has a value outside of its axis.
+		:param plots: The drawn plots, whose origin is the upper left corner of the plot area.
+		:returns:     A new group.
 		"""
 		axes =   self._axes
 		left =   self._corner._xOffset
@@ -2569,8 +2754,15 @@ class DiagramBox(Component):
 			if axis._hasGrid:
 				shapes += axis._CreateGrid(self._style, left, top, right, bottom)
 
-		for plot in self._plots:
-			group = Group2D(children=plot._CreateElements(self._style), cssClasses=(plot._CSS_CLASS, ))
+		if self._legend is not None and self._legendPosition is not LegendPosition.Below:
+			box = self._LegendBox()
+			box = BoundingBox2D(left + box._minX, top + box._minY, left + box._maxX, top + box._maxY)
+			shapes = [
+				part for shape in shapes
+				for part in (self._CutLine(shape, box) if isinstance(shape, LineSegment2D) else (shape, ))
+			]
+
+		for group in plots:
 			if len(group._children) > 0:
 				group.Move(self._corner)
 				shapes.append(group)

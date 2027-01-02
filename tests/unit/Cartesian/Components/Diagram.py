@@ -31,21 +31,25 @@
 """
 Unit tests for :mod:`pyTooling.Cartesian2D.Components.Diagram`.
 """
-from typing                                     import Any, Optional as Nullable
+from typing                                     import Any, ClassVar, Optional as Nullable
 
-from pyTooling.Cartesian2D                      import AlreadyOwnedError, Offset2D, Point2D
-from pyTooling.Cartesian2D.Drawing              import CurrentColor, Fill, Font, LineSegment2D, RGBAColor, Rectangle, \
-                                                       Stroke, Text, TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D                      import AlreadyOwnedError, Offset2D, Point2D, Size2D
+from pyTooling.Cartesian2D.Drawing              import Circle, CurrentColor, Fill, Font, LineSegment2D, Polyline, \
+                                                       RGBAColor, Rectangle, Stroke, Text, TextAlignment, \
+                                                       VerticalAnchor
 from pyTooling.Cartesian2D.Groups               import Canvas2D, Group2D, YAxisDirection
 from pyTooling.Cartesian2D.Render.SVG           import SVGRenderer
+from pyTooling.Cartesian2D.Components           import Component
 from pyTooling.Cartesian2D.Components.Diagram   import Axis, AxisCrossing, AxisLengthError, AxisSide, Category, \
                                                        CategoryAxis, CategoryNotFoundError, DiagramBox, \
                                                        DuplicateAxisError, DuplicateCategoryIDError, EmptyAxisError, \
-                                                       MissingAxisError, NumberAxis, Tick, TimeAxis, TimeUnit
+                                                       LegendOverlapWarning, LegendPosition, MissingAxisError, \
+                                                       NumberAxis, Tick, TimeAxis, TimeUnit
 from pyTooling.Cartesian2D.Components.Structure import Compartment, Member, StructureBox
 from pyTooling.Cartesian2D.Components.Style     import DiagramStyle, TextStyle
 from pyTooling.MetaClasses                      import AbstractClassError
 from pyTooling.Testing                          import Testcase
+from pyTooling.Warning                          import WarningCollector
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -1656,3 +1660,143 @@ class DiagramBoxes(Testcase):
 			_ = DiagramBox(title="")
 
 		self.assertEqual("Parameter 'title' is empty.", str(context.exception))
+
+
+class Legends(Testcase):
+	"""The plot area is 200 wide and 100 high. The legend is 40 wide and 20 high, and 6 away from both sides."""
+
+	_LINE: ClassVar[Stroke] = Stroke(1, CurrentColor())  #: Style of a line.
+
+	class Legend(Component):
+		"""A legend of a fixed size."""
+
+		def _Arrange(self) -> None:
+			"""Set the size."""
+			self._size = Size2D(40, 20)
+
+		def _CreateElements(self) -> list[Rectangle]:
+			"""
+			Create the area of the legend.
+
+			:returns: A rectangle.
+			"""
+			return [Axis._CreateArea(0, 0, 40, 20)]
+
+	def _Box(self, position: LegendPosition, width: float = 200, style: DiagramStyle = STYLE) -> DiagramBox:
+		"""
+		Create a diagram with a legend.
+
+		:param position: Position of the legend.
+		:param width:    Optional, width of the plot area. Default: ``200``.
+		:param style:    Optional, style of the diagram. Default: ``STYLE``.
+		:returns:        The diagram.
+		"""
+		axes = (NumberAxis(0, 4, width, side=AxisSide.Bottom), NumberAxis(0, 4, 100))
+		return DiagramBox(axes, legend=self.Legend(), legendPosition=position, style=style)
+
+	def test_Members(self) -> None:
+		self.assertEqual(
+			[("Below", 0), ("UpperRight", 1), ("UpperLeft", 2), ("LowerLeft", 3), ("LowerRight", 4)],
+			[(member.name, member.value) for member in LegendPosition]
+		)
+
+	def test_Property(self) -> None:
+		self.assertIs(LegendPosition.Below, DiagramBox().LegendPosition)
+		self.assertIs(LegendPosition.LowerLeft, self._Box(LegendPosition.LowerLeft).LegendPosition)
+
+	def test_Parameter(self) -> None:
+		for value, error, message in (
+			(None,    ValueError, "Parameter 'legendPosition' is None."),
+			("right", TypeError,  "Parameter 'legendPosition' is not of type 'LegendPosition'.")
+		):
+			with self.subTest(value=value):
+				with self.assertRaises(error) as context:
+					_ = DiagramBox(legendPosition=value)
+
+				self.assertEqual(message, str(context.exception))
+
+	def test_Corners(self) -> None:
+		"""The plot area begins at 14.5, 5. A legend in a corner needs no room of its own."""
+		without = DiagramBox(
+			(NumberAxis(0, 4, 200, side=AxisSide.Bottom), NumberAxis(0, 4, 100)), style=STYLE
+		).Size
+		for position, left, top in (
+			(LegendPosition.UpperRight, 154, 6),
+			(LegendPosition.UpperLeft,  6,   6),
+			(LegendPosition.LowerLeft,  6,   74),
+			(LegendPosition.LowerRight, 154, 74)
+		):
+			with self.subTest(position=position):
+				box =    self._Box(position)
+				legend = box.Draw().Children[-1]
+
+				self.assertEqual(("pytooling-diagram-legend", ), legend.CSSClasses)
+				self.assertEqual((14.5 + left, 5 + top), legend.Offset.ToTuple())
+				self.assertEqual((without.Width, without.Height), (box.Size.Width, box.Size.Height))
+
+		below = self._Box(LegendPosition.Below).Size
+		self.assertEqual(without.Height + 12 + 20, below.Height)
+
+	def test_GridLines(self) -> None:
+		"""The grid lines end at the legend, which is at 168.5 to 208.5 and 11 to 31."""
+		box =        self._Box(LegendPosition.UpperRight)
+		lines =      [s for s in box.Draw().Children[0].Children if isinstance(s, LineSegment2D)]
+		horizontal = {(line.Start.ToTuple(), line.End.ToTuple()) for line in lines if line.Start.Y == line.End.Y}
+		vertical =   {(line.Start.ToTuple(), line.End.ToTuple()) for line in lines if line.Start.X == line.End.X}
+
+		self.assertEqual(
+			{
+				((14.5, 5), (214.5, 5)),
+				((14.5, 30), (168.5, 30)), ((208.5, 30), (214.5, 30)),
+				((14.5, 55), (214.5, 55)),
+				((14.5, 80), (214.5, 80)),
+				((14.5, 105), (214.5, 105))
+			},
+			horizontal
+		)
+		self.assertEqual({((x, 5), (x, 105)) for x in (14.5, 64.5, 114.5, 164.5, 214.5)}, vertical)
+
+		below = self._Box(LegendPosition.Below).Draw().Children[0].Children
+		self.assertEqual(len(lines) - 1, len([shape for shape in below if isinstance(shape, LineSegment2D)]))
+
+	def test_Covered(self) -> None:
+		"""Each covered shape and part of a polyline is counted, also in groups. The legend is at 154 to 194, 6 to 26."""
+		covered = Polyline((Point2D(0, 10), Point2D(160, 10), Point2D(180, 90), Point2D(200, 90)), stroke=self._LINE)
+		around =  Polyline((Point2D(150, 0), Point2D(150, 50), Point2D(200, 50)), stroke=self._LINE)
+		for name, shape, count in (
+			("rectangle",  Axis._CreateArea(100, 0, 160, 20), 1),
+			("beside",     Axis._CreateArea(100, 0, 154, 100), 0),
+			("line",       LineSegment2D(Point2D(140, 40), Point2D(200, 0), stroke=self._LINE), 1),
+			("line below", LineSegment2D(Point2D(100, 20), Point2D(200, 60), stroke=self._LINE), 0),
+			("polyline",   covered, 2),
+			("around",     around, 0),
+			("group",      Group2D(Offset2D(150, 0), (Group2D(Offset2D(0, 10), (Circle(Point2D(10, 5), 2), )), )), 1),
+			("empty",      Group2D(Offset2D(150, 0)), 0),
+			("rotated",    Group2D(Offset2D(170, 20), (Axis._CreateArea(0, 0, 50, 5), ), rotation=90), 1)
+		):
+			with self.subTest(name=name):
+				box = self._Box(LegendPosition.UpperRight)
+				box.PlotArea.AddChild(shape)
+				with WarningCollector() as warnings:
+					_ = box.Draw()
+
+				self.assertEqual(1 if count > 0 else 0, len(warnings))
+				if count > 0:
+					self.assertIsInstance(warnings[0], LegendOverlapWarning)
+					self.assertEqual(f"Legend covers {count} shapes in the plot area.", str(warnings[0]))
+					self.assertEqual(count, warnings[0].ShapeCount)
+
+	def test_Below_NoWarning(self) -> None:
+		box = self._Box(LegendPosition.Below)
+		box.PlotArea.AddChild(Axis._CreateArea(0, 0, 200, 100))
+		with WarningCollector() as warnings:
+			_ = box.Draw()
+
+		self.assertEqual(0, len(warnings))
+
+	def test_TooLarge(self) -> None:
+		with WarningCollector() as warnings:
+			_ = self._Box(LegendPosition.UpperRight, width=45).Draw()
+
+		self.assertEqual(["Legend is larger than the plot area."], [str(warning) for warning in warnings])
+		self.assertEqual(0, warnings[0].ShapeCount)
