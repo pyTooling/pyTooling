@@ -31,15 +31,21 @@
 """
 Unit tests for :mod:`pyTooling.Cartesian2D.Components.Diagram`.
 """
-from typing                                   import Any, Optional as Nullable
+from typing                                     import Any, Optional as Nullable
 
-from pyTooling.Cartesian2D                    import AlreadyOwnedError
-from pyTooling.Cartesian2D.Drawing            import Font, LineSegment2D, Text, VerticalAnchor
-from pyTooling.Cartesian2D.Components.Diagram import Axis, AxisSide, Category, CategoryAxis, CategoryNotFoundError, \
-                                                     DuplicateCategoryIDError, Tick, TimeAxis, TimeUnit
-from pyTooling.Cartesian2D.Components.Style   import DiagramStyle, TextStyle
-from pyTooling.MetaClasses                    import AbstractClassError
-from pyTooling.Testing                        import Testcase
+from pyTooling.Cartesian2D                      import AlreadyOwnedError, Offset2D, Point2D
+from pyTooling.Cartesian2D.Drawing              import CurrentColor, Fill, Font, LineSegment2D, RGBAColor, Rectangle, \
+                                                       Stroke, Text, TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Groups               import Canvas2D, Group2D, YAxisDirection
+from pyTooling.Cartesian2D.Render.SVG           import SVGRenderer
+from pyTooling.Cartesian2D.Components.Diagram   import Axis, AxisLengthError, AxisSide, Category, CategoryAxis, \
+                                                       CategoryNotFoundError, DiagramBox, DuplicateAxisError, \
+                                                       DuplicateCategoryIDError, EmptyAxisError, MissingAxisError, \
+                                                       Tick, TimeAxis, TimeUnit
+from pyTooling.Cartesian2D.Components.Structure import Compartment, Member, StructureBox
+from pyTooling.Cartesian2D.Components.Style     import DiagramStyle, TextStyle
+from pyTooling.MetaClasses                      import AbstractClassError
+from pyTooling.Testing                          import Testcase
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -350,7 +356,7 @@ class TimeAxes(AxisParameters):
 		self._CheckStyle(TimeAxis(0, 60, 200).ComputeThickness)
 
 	def test_None(self) -> None:
-		for name in ("begin", "end", "length", "side"):
+		for name in ("begin", "end", "length", "side", "hasGrid"):
 			with self.subTest(name=name):
 				with self.assertRaises(ValueError) as context:
 					_ = TimeAxis(**{"begin": 0, "end": 60, "length": 200, name: None})
@@ -359,12 +365,13 @@ class TimeAxes(AxisParameters):
 
 	def test_Type(self) -> None:
 		for name, value, typeName in (
-			("begin",  "0",   "'float' or 'int'"),
-			("end",    "60",  "'float' or 'int'"),
-			("length", "200", "'float' or 'int'"),
-			("title",  1,     "'str'"),
-			("unit",   "min", "'TimeUnit'"),
-			("side",   "top", "'AxisSide'")
+			("begin",   "0",   "'float' or 'int'"),
+			("end",     "60",  "'float' or 'int'"),
+			("length",  "200", "'float' or 'int'"),
+			("title",   1,     "'str'"),
+			("unit",    "min", "'TimeUnit'"),
+			("side",    "top", "'AxisSide'"),
+			("hasGrid", 1,     "'bool'")
 		):
 			with self.subTest(name=name):
 				with self.assertRaises(TypeError) as context:
@@ -555,7 +562,8 @@ class CategoryAxes(AxisParameters):
 			("categories",   5,          "Parameter 'categories' is not iterable."),
 			("categories",   ("Test", ), "An element of parameter 'categories' is not of type 'Category'."),
 			("title",        5,          "Parameter 'title' is not of type 'str'."),
-			("side",         "left",     "Parameter 'side' is not of type 'AxisSide'.")
+			("side",         "left",     "Parameter 'side' is not of type 'AxisSide'."),
+			("hasGrid",      1,          "Parameter 'hasGrid' is not of type 'bool'.")
 		):
 			with self.subTest(name=name, value=value):
 				with self.assertRaises(TypeError) as context:
@@ -629,3 +637,556 @@ class AxisDrawings(Testcase):
 			[stripe.BoundingBox.ToTuple() for stripe in axis._CreateGrid(STYLE, 30, 70, 230, 130)]
 		)
 		self.assertEqual([], axis._CreateGrid(DiagramStyle(stripeFill=None), 30, 70, 230, 130))
+
+
+class DiagramBoxes(Testcase):
+	"""
+	The plot area is 200 wide and 60 high, below a title of 19 and an axis of 29 with its title.
+
+	The longest name needs 4 * 5 = 20, its indentation 13, and two paddings 12.
+	"""
+
+	def _Box(self, side: AxisSide = AxisSide.Top, **arguments: Any) -> DiagramBox:
+		"""
+		Create a diagram with three categories, a time axis of a minute, and a title.
+
+		:param side:      Side of the time axis.
+		:param arguments: Further arguments of the diagram.
+		:returns:         The diagram.
+		"""
+		timeAxis = TimeAxis(0, 60, 200, title="time", side=side)
+		rowAxis =  CategoryAxis(20, (Category("Build"), Category("Link", depth=1, categoryID="link"), Category("Test")))
+		return DiagramBox((timeAxis, rowAxis), **{"title": "Jobs", "style": STYLE, **arguments})
+
+	def test_Properties(self) -> None:
+		legend = StructureBox("Legend")
+		box =    DiagramBox(title="Jobs", legend=legend, style=STYLE)
+
+		self.assertEqual("Jobs", box.Title)
+		self.assertIs(legend, box.Legend)
+		self.assertIs(STYLE, box.Style)
+		self.assertEqual((), box.PlotArea.Children)
+
+	def test_Defaults(self) -> None:
+		box = DiagramBox()
+
+		self.assertIsNone(box.Title)
+		self.assertIsNone(box.Legend)
+		self.assertEqual(Font("sans-serif", 9, characterWidth=0.55), box.Style.Font)
+
+	def test_Size(self) -> None:
+		"""The label of the last tick reaches 10 out of the plot area, as it's 20 wide."""
+		size = self._Box().Size
+
+		self.assertEqual(45 + 200 + 10, size.Width)
+		self.assertEqual(19 + 29 + 60, size.Height)
+
+	def test_Size_NoTitle(self) -> None:
+		self.assertEqual(29 + 60, self._Box(title=None).Size.Height)
+
+	def test_Size_LongTitle(self) -> None:
+		self.assertAlmostEqual(6 + 80 * 5.5, self._Box(title="A" * 80).Size.Width)
+
+	def test_Size_LongAxisTitle(self) -> None:
+		"""A title of the axis, which is longer than the axis, widens the diagram at both sides."""
+		timeAxis = TimeAxis(0, 60, 40, title="time since the begin")
+		rowAxis =  CategoryAxis(20, (Category("Build"), ))
+		box =      DiagramBox((timeAxis, rowAxis), style=STYLE)
+
+		self.assertEqual((28 * 5 - 40) / 2 + 12, box.Draw().Children[0].Children[0].BoundingBox.MinX)
+		self.assertEqual(28 * 5 + 12, box.Size.Width)
+
+	def test_Size_BothSides(self) -> None:
+		self.assertEqual(19 + 2 * 29 + 60, self._Box(AxisSide.Top | AxisSide.Bottom).Size.Height)
+
+	def test_Size_Legend(self) -> None:
+		legend = StructureBox("Legend")
+
+		self.assertEqual(108 + 12 + legend.Size.Height, self._Box(legend=legend).Size.Height)
+
+	def test_Size_Changes(self) -> None:
+		"""A category or a row of the legend, which is added later, is in the next size and drawing."""
+		legend = StructureBox("Legend")
+		box =    self._Box(legend=legend)
+		height = box.Size.Height
+
+		Category("Release", parent=box.LeftAxis)
+		self.assertEqual(height + 20, box.Size.Height)
+
+		before = legend.Size.Height
+		Compartment(rows=(Member("blue"), ), parent=legend)
+		self.assertGreater(legend.Size.Height, before)
+		self.assertEqual(height + 20 + legend.Size.Height - before, box.Size.Height)
+
+	def test_Size_Draw(self) -> None:
+		"""The drawing is as large as the size, except for the half of the axis' line."""
+		for side in (AxisSide.Top, AxisSide.Bottom, AxisSide.Top | AxisSide.Bottom):
+			with self.subTest(side=side):
+				box =    self._Box(side, legend=StructureBox("Legend"))
+				canvas = Canvas2D(YAxisDirection.Down)
+				canvas.AddChild(box.Draw())
+
+				self.assertAlmostEqual(0, canvas.BoundingBox.MinX)
+				self.assertAlmostEqual(0, canvas.BoundingBox.MinY)
+				self.assertAlmostEqual(box.Size.Width, canvas.BoundingBox.MaxX)
+				self.assertAlmostEqual(box.Size.Height, canvas.BoundingBox.MaxY)
+
+	def test_Draw_Classes(self) -> None:
+		"""The parts are groups from back to front, and the axis is marked by its side."""
+		for side, mark in (
+			(AxisSide.Top,    "pytooling-sticky-top"),
+			(AxisSide.Bottom, "pytooling-sticky-bottom")
+		):
+			with self.subTest(side=side):
+				box =     self._Box(side, legend=StructureBox("Legend"))
+				drawing = box.Draw()
+				plot, labels, axis, corner, title, legend = drawing.Children
+
+				self.assertIs(box, drawing.Value)
+				self.assertEqual(("pytooling-diagram", ), drawing.CSSClasses)
+				self.assertEqual(("pytooling-diagram-plot", ), plot.CSSClasses)
+				self.assertEqual(("pytooling-diagram-labels", "pytooling-sticky-left"), labels.CSSClasses)
+				self.assertEqual(("pytooling-diagram-axis", mark), axis.CSSClasses)
+				self.assertEqual(("pytooling-diagram-corner", "pytooling-sticky-corner"), corner.CSSClasses)
+				self.assertEqual("Jobs", title.Content)
+				self.assertEqual(("pytooling-diagram-legend", ), legend.CSSClasses)
+
+	def test_Draw_BothSides(self) -> None:
+		"""The axis and the corner are drawn twice, at the top and at the bottom of the plot area."""
+		_, _, top, bottom, topCorner, bottomCorner, _ = self._Box(AxisSide.Top | AxisSide.Bottom).Draw().Children
+
+		self.assertEqual(("pytooling-diagram-axis", "pytooling-sticky-top"), top.CSSClasses)
+		self.assertEqual(("pytooling-diagram-axis", "pytooling-sticky-bottom"), bottom.CSSClasses)
+		for group, minY, maxY in (
+			(top,          19,  48),
+			(topCorner,    19,  48),
+			(bottom,       108, 137),
+			(bottomCorner, 108, 137)
+		):
+			box = group.Children[0].BoundingBox
+			self.assertEqual((minY, maxY), (box.MinY, box.MaxY))
+
+		for axis in (top, bottom):
+			self.assertEqual("time in m:ss", axis.Children[-1].Content)
+
+	def test_Draw_Background(self) -> None:
+		"""The first child of a sticky group is its transparent background. They cover the room around the plot area."""
+		for side, axisTop, plotTop in (
+			(AxisSide.Top,    19, 48),
+			(AxisSide.Bottom, 79, 19)
+		):
+			with self.subTest(side=side):
+				_, labels, axis, corner, _ = self._Box(side).Draw().Children
+				for group, minX, minY, maxX, maxY in (
+					(labels, 0,  plotTop, 45,  plotTop + 60),
+					(axis,   35, axisTop, 255, axisTop + 29),
+					(corner, 0,  axisTop, 35,  axisTop + 29)
+				):
+					background = group.Children[0]
+					area =       background.Children[0]
+					box =        area.BoundingBox
+
+					self.assertEqual(("pytooling-sticky-background", ), background.CSSClasses)
+					self.assertIsNone(area.Fill)
+					self.assertIsNone(area.Stroke)
+					self.assertEqual((minX, minY, maxX, maxY), (box.MinX, box.MinY, box.MaxX, box.MaxY))
+
+	def test_Draw_Arguments(self) -> None:
+		drawing = self._Box().Draw(Offset2D(5, 7), identifier="jobs", cssClasses=("wide", ), tooltip="All jobs")
+
+		self.assertEqual(Offset2D(5, 7), drawing.Offset)
+		self.assertEqual("jobs", drawing.Identifier)
+		self.assertEqual(("pytooling-diagram", "wide"), drawing.CSSClasses)
+		self.assertEqual("All jobs", drawing.Tooltip)
+
+		with self.assertRaises(TypeError) as context:
+			_ = self._Box().Draw(cssClasses="wide")
+
+		self.assertEqual("Parameter 'cssClasses' is a single string, not an iterable of strings.", str(context.exception))
+
+	def test_Draw_PlotArea(self) -> None:
+		"""The caller's shapes are copied into each drawing, in front of the stripes and grid lines."""
+		box =   self._Box()
+		shape = Rectangle(Point2D(0, 25), Point2D(50, 25), Point2D(50, 35), Point2D(0, 35), parent=box.PlotArea)
+		for _ in range(2):
+			plot = box.Draw().Children[0]
+			area = plot.Children[-1]
+
+			self.assertEqual(Offset2D(45, 48), area.Offset)
+			self.assertEqual(1, len(area.Children))
+			self.assertIsNot(shape, area.Children[0])
+			self.assertEqual((0, 25), area.Children[0].Points[0].ToTuple())
+
+		self.assertEqual(Offset2D(0, 0), box.PlotArea.Offset)
+
+	def test_Draw_Grid(self) -> None:
+		"""Grid lines are at the ticks, stripes in the first and third category, beside and behind the names."""
+		plot, labels, *_ = self._Box().Draw().Children
+		lines =   [child for child in plot.Children if isinstance(child, LineSegment2D)]
+		stripes = [child for child in plot.Children if isinstance(child, Rectangle) and child.Fill is not None]
+		names =   [child for child in labels.Children if isinstance(child, Rectangle)]
+
+		self.assertEqual([45, 245], [lines[0].Start.X, lines[-1].Start.X])
+		self.assertEqual({(48, 108)}, {(line.Start.Y, line.End.Y) for line in lines})
+		self.assertEqual([(45, 48, 245, 68), (45, 88, 245, 108)], [
+			(stripe.BoundingBox.MinX, stripe.BoundingBox.MinY, stripe.BoundingBox.MaxX, stripe.BoundingBox.MaxY)
+			for stripe in stripes
+		])
+		self.assertEqual([(0, 45), (0, 45)], [(name.BoundingBox.MinX, name.BoundingBox.MaxX) for name in names])
+
+	def test_Draw_NoLines(self) -> None:
+		"""Without lines and stripes, only the transparent area is in the plot area, and the ticks have no lines."""
+		style =         DiagramStyle(axisLine=None, gridLine=None, stripeFill=None)
+		plot, _, axis, *_ = self._Box(style=style).Draw().Children
+
+		self.assertEqual(1, len(plot.Children))
+		self.assertIsNone(plot.Children[0].Fill)
+		self.assertEqual([], [child for child in axis.Children if isinstance(child, LineSegment2D)])
+
+	def test_Draw_Labels(self) -> None:
+		"""Names are indented by their depth, and centered in their category."""
+		red =  Fill(RGBAColor(255, 0, 0))
+		bold = Font("sans-serif", 10, bold=True)
+		rowAxis = CategoryAxis(20, (
+			Category("Build", style=TextStyle(bold)), Category("Link", depth=1, style=TextStyle(fill=red)), Category("Test")
+		))
+		_, labels, *_ = DiagramBox((TimeAxis(0, 60, 200), rowAxis), style=STYLE).Draw().Children
+		names =         [child for child in labels.Children if isinstance(child, Text)]
+
+		self.assertEqual(["Build", "Link", "Test"], [name.Content for name in names])
+		self.assertEqual([6, 19, 6], [name.Position.X for name in names])
+		self.assertEqual([26, 46, 66], [name.Position.Y for name in names])
+		self.assertEqual([bold, STYLE.Font, STYLE.Font], [name.Font for name in names])
+		self.assertEqual([Fill(CurrentColor()), red, Fill(CurrentColor())], [name.Fill for name in names])
+
+	def test_Draw_Identifier(self) -> None:
+		"""A name with an identifier is in a group of its own."""
+		rowAxis = CategoryAxis(20, (Category("Build", identifier="row-1"), ))
+		_, labels, *_ = DiagramBox((TimeAxis(0, 60, 200), rowAxis)).Draw().Children
+		group = labels.Children[-1]
+
+		self.assertIsInstance(group, Group2D)
+		self.assertEqual("row-1", group.Identifier)
+		self.assertEqual("Build", group.Children[0].Content)
+
+	def test_Draw_Axis(self) -> None:
+		"""Labels and titles are above an axis at the top, and below an axis at the bottom."""
+		for side, line, labelY, titleY, anchor in (
+			(AxisSide.Top,    48, 42, 29, VerticalAnchor.Bottom),
+			(AxisSide.Bottom, 79, 85, 98, VerticalAnchor.Top)
+		):
+			with self.subTest(side=side):
+				_, _, axis, *_ = self._Box(side).Draw().Children
+				texts = [child for child in axis.Children if isinstance(child, Text)]
+				lines = [child for child in axis.Children if isinstance(child, LineSegment2D)]
+
+				self.assertEqual("time in m:ss", texts[-1].Content)
+				self.assertEqual((145, titleY), texts[-1].Position.ToTuple())
+				self.assertEqual("0:00", texts[0].Content)
+				self.assertEqual((45, labelY), texts[0].Position.ToTuple())
+				self.assertEqual({anchor}, {text.Anchor for text in texts})
+				self.assertEqual({TextAlignment.Center}, {text.Alignment for text in texts})
+				self.assertEqual((45, line), lines[0].Start.ToTuple())
+				self.assertEqual((245, line), lines[0].End.ToTuple())
+
+	def test_Draw_Ticks(self) -> None:
+		"""A secondary tick is shorter, and has no label and no grid line."""
+		for primary, secondary, lengths in (
+			(4, 2, {4, 2}),
+			(6, 0, {6}),
+			(0, 2, {2})
+		):
+			with self.subTest(primary=primary, secondary=secondary):
+				style =    DiagramStyle(STYLE.Font, primaryTickLength=primary, secondaryTickLength=secondary)
+				timeAxis = TimeAxis(0, 60, 200, unit=TimeUnit.Seconds)
+				rowAxis =  CategoryAxis(20, (Category("Build"), ))
+				plot, _, axis, _ = DiagramBox((timeAxis, rowAxis), style=style).Draw().Children
+				ticks =  [child for child in axis.Children if isinstance(child, LineSegment2D)][1:]
+				labels = [child.Content for child in axis.Children if isinstance(child, Text)]
+				lines =  [child for child in plot.Children if isinstance(child, LineSegment2D)]
+
+				self.assertEqual(lengths, {round(tick.Start.Y - tick.End.Y, 6) for tick in ticks})
+				self.assertEqual(["0", "10", "20", "30", "40", "50", "60", "s"], labels)
+				self.assertEqual(7, len(lines))
+
+	def test_Draw_Corner(self) -> None:
+		"""The title of the category axis is in the corner, which grows with it."""
+		for side, y in (
+			(AxisSide.Top,    10),
+			(AxisSide.Bottom, 26)
+		):
+			with self.subTest(side=side):
+				rowAxis =         CategoryAxis(20, (Category("Build"), ), title="a long title")
+				_, _, _, corner = DiagramBox((TimeAxis(0, 60, 200, side=side), rowAxis), style=STYLE).Draw().Children
+
+				self.assertEqual("a long title", corner.Children[1].Content)
+				self.assertEqual((6, y), corner.Children[1].Position.ToTuple())
+				self.assertEqual(72, corner.Children[0].BoundingBox.MaxX)
+
+	def test_SVG(self) -> None:
+		canvas = Canvas2D(YAxisDirection.Down)
+		canvas.AddChild(self._Box().Draw())
+		svg = SVGRenderer(canvas).Render()
+
+		self.assertIn('<g class="pytooling-diagram-axis pytooling-sticky-top">', svg)
+		self.assertIn('\t<g class="pytooling-sticky-background">\n', svg)
+		self.assertIn('<polygon points="0,48 45,48 45,108 0,108" fill="none" />', svg)
+
+	def test_NoCategories(self) -> None:
+		box = DiagramBox((TimeAxis(0, 60, 200), CategoryAxis(20)))
+		for method in (box.Draw, lambda: box.Size):
+			with self.assertRaises(EmptyAxisError) as context:
+				_ = method()
+
+			self.assertEqual("Category axis has no categories.", str(context.exception))
+
+	def test_Axes(self) -> None:
+		"""Axes are given to the initializer, or are created with the diagram as parent."""
+		timeAxis = TimeAxis(0, 60, 200)
+		box =      DiagramBox((timeAxis, ))
+
+		self.assertIs(timeAxis, box.TopAxis)
+		self.assertIsNone(box.BottomAxis)
+		self.assertIsNone(box.LeftAxis)
+		self.assertIsNone(box.RightAxis)
+		self.assertIs(box, timeAxis.Parent)
+
+		clockAxis = TimeAxis(3600, 3660, 200, side=AxisSide.Bottom, parent=box)
+		rowAxis =   CategoryAxis(20, side=AxisSide.Left | AxisSide.Right, parent=box)
+
+		self.assertIs(timeAxis, box.TopAxis)
+		self.assertIs(clockAxis, box.BottomAxis)
+		self.assertIs(rowAxis, box.LeftAxis)
+		self.assertIs(rowAxis, box.RightAxis)
+		self.assertIs(box, clockAxis.Parent)
+		self.assertIs(box, rowAxis.Parent)
+
+	def test_Axes_AlreadyOwned(self) -> None:
+		timeAxis = TimeAxis(0, 60, 200, title="time")
+		box =      DiagramBox((timeAxis, ))
+
+		with self.assertRaises(AlreadyOwnedError) as context:
+			_ = DiagramBox((timeAxis, ))
+
+		self.assertEqual("Axis is owned by a diagram already.", str(context.exception))
+		self.assertEqual(["Got axis with title 'time' and side 'AxisSide.Top'."], context.exception.__notes__)
+		self.assertIs(box, timeAxis.Parent)
+
+	def test_Axes_Duplicate(self) -> None:
+		"""A side has one axis. An axis, which is refused, has no parent."""
+		box =  DiagramBox((TimeAxis(0, 60, 200), ))
+		axis = TimeAxis(0, 60, 200, side=AxisSide.Top | AxisSide.Bottom)
+
+		with self.assertRaises(DuplicateAxisError) as context:
+			box._AddAxis(axis)
+
+		self.assertEqual("Diagram has an axis at this side already.", str(context.exception))
+		self.assertEqual(["Got side 'AxisSide.Top'."], context.exception.__notes__)
+		self.assertIsNone(axis.Parent)
+		self.assertIsNone(box.BottomAxis)
+
+		with self.assertRaises(DuplicateAxisError):
+			_ = TimeAxis(0, 60, 200, parent=box)
+
+	def test_Axes_Missing(self) -> None:
+		for axes, message, note in (
+			((CategoryAxis(20, (Category("Build"), )), ), "Diagram has no horizontal axis.",
+				"Add an axis at side 'AxisSide.Top' or 'AxisSide.Bottom'."),
+			((TimeAxis(0, 60, 200), ), "Diagram has no vertical axis.",
+				"Add an axis at side 'AxisSide.Left' or 'AxisSide.Right'.")
+		):
+			box = DiagramBox(axes)
+			for method in (box.Draw, lambda: box.Size):
+				with self.subTest(message=message):
+					with self.assertRaises(MissingAxisError) as context:
+						_ = method()
+
+					self.assertEqual(message, str(context.exception))
+					self.assertEqual([note], context.exception.__notes__)
+
+	def test_Axes_Length(self) -> None:
+		rowAxis = CategoryAxis(20, (Category("Build"), ))
+		box =     DiagramBox((TimeAxis(0, 60, 200), TimeAxis(0, 60, 150, side=AxisSide.Bottom), rowAxis))
+
+		with self.assertRaises(AxisLengthError) as context:
+			_ = box.Draw()
+
+		self.assertEqual("Axes on opposite sides have different lengths: 200 and 150.", str(context.exception))
+		self.assertEqual(
+			["Got the horizontal axes at side 'AxisSide.Top' and 'AxisSide.Bottom'."], context.exception.__notes__
+		)
+
+		durations = CategoryAxis(20, (Category("3:00"), Category("4:00")), side=AxisSide.Right)
+		box =       DiagramBox((TimeAxis(0, 60, 200), durations))
+		_ =         CategoryAxis(20, (Category("Build"), ), parent=box)
+		with self.assertRaises(AxisLengthError) as context:
+			_ = box.Size
+
+		self.assertEqual("Axes on opposite sides have different lengths: 20 and 40.", str(context.exception))
+
+	def _FourSides(self, grids: AxisSide = AxisSide.Top | AxisSide.Left) -> DiagramBox:
+		"""
+		Create a diagram with four different axes.
+
+		:param grids: Optional, sides whose axes have grid lines or stripes. Default: the top and the left side.
+		:returns:     The diagram.
+		"""
+		durations = [Category(f"{index}:00") for index in range(4)]
+
+		return DiagramBox((
+			TimeAxis(0, 60, 200, title="time", hasGrid=AxisSide.Top in grids),
+			TimeAxis(3600, 3720, 200, title="clock", side=AxisSide.Bottom, hasGrid=AxisSide.Bottom in grids),
+			CategoryAxis(20, (Category("Build"), Category("Test")), title="job", hasGrid=AxisSide.Left in grids),
+			CategoryAxis(10, durations, title="duration", side=AxisSide.Right, hasGrid=AxisSide.Right in grids)
+		), style=STYLE)
+
+	def test_FourSides(self) -> None:
+		"""
+		Each side has its own axis. A corner between two axes holds the title of the vertical one.
+
+		The left column is 17.5 (half of ``1:00:00``) + 15 + 12 wide, the right one 17.5 + 40 + 12.
+		"""
+		box =                                              self._FourSides()
+		_, right, left, top, bottom, *corners = box.Draw().Children
+
+		self.assertEqual(("pytooling-diagram-labels", "pytooling-sticky-left"), left.CSSClasses)
+		self.assertEqual(("pytooling-diagram-labels", "pytooling-sticky-right"), right.CSSClasses)
+		self.assertEqual(["Build", "Test"], [child.Content for child in left.Children if isinstance(child, Text)])
+		names = [child for child in right.Children if isinstance(child, Text)]
+		self.assertEqual(["0:00", "1:00", "2:00", "3:00"], [name.Content for name in names])
+		self.assertEqual({44.5 + 200 + 6}, {name.Position.X for name in names})
+
+		self.assertEqual(314, box.Size.Width)
+		self.assertEqual(29 + 40 + 29, box.Size.Height)
+
+		for group, area in (
+			(left,       (0,     29, 44.5, 69)),
+			(right,      (244.5, 29, 314,  69)),
+			(top,        (27,    0,  262,  29)),
+			(bottom,     (27,    69, 262,  98)),
+			(corners[0], (262,   0,  314,  29)),
+			(corners[1], (0,     0,  27,   29)),
+			(corners[2], (262,   69, 314,  98)),
+			(corners[3], (0,     69, 27,   98))
+		):
+			self.assertEqual(("pytooling-sticky-background", ), group.Children[0].CSSClasses)
+			self.assertEqual(area, group.Children[0].BoundingBox.ToTuple())
+
+		self.assertEqual(4, len(corners))
+		for corner, caption, x in (
+			(corners[0], "duration", 268),
+			(corners[1], "job",      6),
+			(corners[2], "duration", 268),
+			(corners[3], "job",      6)
+		):
+			self.assertEqual(("pytooling-diagram-corner", "pytooling-sticky-corner"), corner.CSSClasses)
+			self.assertEqual(caption, corner.Children[1].Content)
+			self.assertEqual(x, corner.Children[1].Position.X)
+
+		self.assertEqual("time in m:ss", top.Children[-1].Content)
+		self.assertEqual("clock in h:mm:ss", bottom.Children[-1].Content)
+
+	def test_FourSides_Grid(self) -> None:
+		"""Each axis having a grid draws its grid lines at the primary ticks, or its stripes, which are behind the lines."""
+		for grids, bottomLines, heights in (
+			(AxisSide.Top | AxisSide.Left,     False, [20]),
+			(AxisSide.Bottom | AxisSide.Right, True,  [10, 10]),
+			(AxisSide.Left | AxisSide.Right,   None,  [20, 10, 10]),
+			(AxisSide.Top,                     False, []),
+			(AxisSide(0),                      None,  [])
+		):
+			with self.subTest(grids=grids):
+				box =     self._FourSides(grids)
+				shapes =  box.Draw().Children[0].Children[1:]
+				stripes = [shape for shape in shapes if isinstance(shape, Rectangle)]
+				lines =   [shape for shape in shapes if isinstance(shape, LineSegment2D)]
+
+				self.assertEqual([*stripes, *lines], list(shapes))
+				self.assertEqual(heights, [stripe.BoundingBox.Height for stripe in stripes])
+
+				expected = []
+				if bottomLines is not None:
+					axis =     box.BottomAxis if bottomLines else box.TopAxis
+					expected = [tick.Position + 44.5 for tick in axis.ComputeTicks(STYLE) if tick.IsPrimary]
+
+				self.assertEqual(expected, [line.Start.X for line in lines])
+
+	def test_HasGrid(self) -> None:
+		"""By default, an axis has a grid. Without it, the names have no stripes, unless the opposite axis has some."""
+		self.assertTrue(TimeAxis(0, 60, 200).HasGrid)
+		self.assertTrue(CategoryAxis(20).HasGrid)
+		self.assertFalse(TimeAxis(0, 60, 200, hasGrid=False).HasGrid)
+
+		for leftGrid, rightGrid, count in (
+			(True,  True,  1),
+			(True,  False, 1),
+			(False, True,  1),
+			(False, False, 0)
+		):
+			with self.subTest(left=leftGrid, right=rightGrid):
+				box = DiagramBox((
+					TimeAxis(0, 60, 200),
+					CategoryAxis(20, (Category("Build"), ), hasGrid=leftGrid),
+					CategoryAxis(20, (Category("1:00"), ), side=AxisSide.Right, hasGrid=rightGrid)
+				), style=STYLE)
+				_, right, left, *_ = box.Draw().Children
+
+				for group in (left, right):
+					self.assertEqual(count, len([child for child in group.Children if isinstance(child, Rectangle)]))
+
+	def test_RightOnly(self) -> None:
+		"""Without labels on the left, there is no corner, and only the first tick label needs room there."""
+		rowAxis = CategoryAxis(20, (Category("Build"), ), title="job", side=AxisSide.Right)
+		box =     DiagramBox((TimeAxis(0, 60, 200), rowAxis), style=STYLE)
+
+		plot, _, axis, *corners = box.Draw().Children
+
+		self.assertEqual(1, len(corners))
+		self.assertEqual(10, plot.Children[0].BoundingBox.MinX)
+		self.assertEqual(0, axis.Children[0].BoundingBox.MinX)
+		self.assertEqual(220, corners[0].Children[0].BoundingBox.MinX)
+		self.assertEqual("job", corners[0].Children[1].Content)
+
+	def test_BothVerticalSides(self) -> None:
+		"""The same axis on both sides has the same names twice, and the second identifier has a suffix."""
+		rowAxis = CategoryAxis(20, (Category("Build", identifier="row"), ), side=AxisSide.Left | AxisSide.Right)
+		box =     DiagramBox((TimeAxis(0, 60, 200), rowAxis))
+		_, right, left, *_ = box.Draw().Children
+
+		self.assertEqual("row", left.Children[-1].Identifier)
+		self.assertEqual("row-right", right.Children[-1].Identifier)
+
+		rowAxis =     CategoryAxis(20, (Category("Build", identifier="row"), ), side=AxisSide.Right)
+		_, right, *_ = DiagramBox((TimeAxis(0, 60, 200), rowAxis)).Draw().Children
+		self.assertEqual("row", right.Children[-1].Identifier)
+
+	def test_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = DiagramBox((TimeAxis(0, 60, 200), None))
+
+		self.assertEqual("An element of parameter 'axes' is None.", str(context.exception))
+
+	def test_Type(self) -> None:
+		for name, value, message in (
+			("axes",   5,           "Parameter 'axes' is not iterable."),
+			("axes",   ("time", ),  "An element of parameter 'axes' is not of type 'Axis'."),
+			("title",  5,           "Parameter 'title' is not of type 'str'."),
+			("legend", "blue",      "Parameter 'legend' is not of type 'Component'."),
+			("style",  "bold",      "Parameter 'style' is not of type 'DiagramStyle'.")
+		):
+			with self.subTest(name=name, value=value):
+				with self.assertRaises(TypeError) as context:
+					_ = DiagramBox(**{name: value})
+
+				self.assertEqual(message, str(context.exception))
+
+		for method in (lambda: TimeAxis(0, 60, 200, parent="box"), lambda: CategoryAxis(20, parent="box")):
+			with self.assertRaises(TypeError) as context:
+				_ = method()
+
+			self.assertEqual("Parameter 'parent' is not of type 'DiagramBox'.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = DiagramBox(title="")
+
+		self.assertEqual("Parameter 'title' is empty.", str(context.exception))

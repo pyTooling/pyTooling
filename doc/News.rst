@@ -31,6 +31,9 @@ Version 10.x (2026)
        diagram (:ref:`STRUCT/Cartesian2D/Components/Diagram`).
      * :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis` has a name per category, like the rows of a
        chart, and converts the ID of a category into a coordinate.
+     * :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox` draws up to four axes, grid lines, stripes,
+       titles and a legend around a plot area, in which the caller draws the data. Its parts have CSS classes in an SVG
+       image.
 
    .. rubric:: Bug Fixes
 
