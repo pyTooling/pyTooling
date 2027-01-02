@@ -620,6 +620,7 @@ SVG, TikZ, PNG and PDF by Cartesian2D
 * The names are indented by their depth, and the names of the pipeline and the called workflows are bold.
 * The time axis has primary ticks with a label, which are round in seconds, minutes or hours, and secondary ticks
   between them. For a trace shorter than a few seconds, they are parts of a second.
+* A waiting bar is gray, and the bar of a running job is hatched in the color of its category.
 * The duration is written beside a bar or line, if there is room. It's also in the tooltip, which a browser shows for an
   SVG image embedded inline, together with the begin, the end, and the category.
 * The legend is below the chart, so it covers no bars. ``hasLegend=False`` leaves it out.

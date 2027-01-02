@@ -41,8 +41,8 @@ from xml.etree                                  import ElementTree
 from pyTooling.Cartesian2D                      import Element2D
 from pyTooling.Cartesian2D.Components.Structure import StructureBox
 from pyTooling.Cartesian2D.Components.Style     import DiagramStyle
-from pyTooling.Cartesian2D.Drawing              import CurrentColor, Fill, Font, LineSegment2D, LineStyle, RGBAColor, \
-                                                       Rectangle, Text
+from pyTooling.Cartesian2D.Drawing              import CurrentColor, Fill, Font, HatchFill, LineSegment2D, \
+                                                       LineStyle, RGBAColor, Rectangle, Text
 from pyTooling.Cartesian2D.Groups               import Canvas2D, Group2D, YAxisDirection
 from pyTooling.Cartesian2D.Render               import UnsupportedCharacterWarning
 from pyTooling.Tracing                          import Span, Trace, TracingError
@@ -283,7 +283,7 @@ class Drawing(Chart):
 				self.assertAlmostEqual(bottom, bar.BoundingBox.MaxY)
 
 	def test_Styles(self) -> None:
-		"""A bar has the color of its category, a waiting bar is gray, a running bar is translucent and dashed."""
+		"""A bar has the color of its category, a waiting bar is gray, a running bar is hatched."""
 		bars =    self._Bars(self._Render())
 		queued =  bars[f"span-{self._spans['Build']}-queued"].Children[0]
 		build =   bars[f"span-{self._spans['Build']}"].Children[0]
@@ -292,8 +292,8 @@ class Drawing(Chart):
 		self.assertEqual(Fill(RGBAColor(128, 128, 128, 0.4)), queued.Fill)
 		self.assertEqual(Fill(RGBAColor.Parse("#1f77b4")), build.Fill)
 		self.assertIsNone(build.Stroke)
-		self.assertEqual(0.35, running.Fill.Color.Alpha)
-		self.assertIs(LineStyle.Dashed, running.Stroke.LineStyle)
+		self.assertEqual(HatchFill(running.Stroke.Color, angle=-45), running.Fill)
+		self.assertIs(LineStyle.Solid, running.Stroke.LineStyle)
 
 	def test_Lines(self) -> None:
 		"""The pipeline and a called workflow are lines, a running one is dashed and has no mark at its end."""
@@ -411,6 +411,9 @@ class Drawing(Chart):
 			["still running"],
 			["pipeline, called workflow"]
 		], [[cell.Text for cell in row.Cells if hasattr(cell, "Text")] for row in legend.IterateRows()])
+
+		sample = [row for row in legend.IterateRows() if row.Cells[-1].Text == "still running"][0].Cells[0].Element
+		self.assertEqual(HatchFill(RGBAColor(128, 128, 128), angle=-45), sample.Fill)
 
 	def test_Legend_Without(self) -> None:
 		self.assertNotIn("pytooling-diagram-legend", self._Parts(self._Render(hasLegend=False)))

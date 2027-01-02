@@ -44,8 +44,8 @@ Version 10.x (2026)
    * :mod:`pyTooling.Tracing`
 
      * :class:`~pyTooling.Tracing.Render.Cartesian2D.Cartesian2DRenderer` draws the Gantt chart of a trace as SVG image,
-       TikZ picture, PNG or PDF. An SVG image has tooltips, and fits a light and a dark page
-       (:ref:`TRACING/Render/Cartesian2D`).
+       TikZ picture, PNG or PDF. The bar of a running job is hatched. An SVG image has tooltips, and fits a light and a
+       dark page (:ref:`TRACING/Render/Cartesian2D`).
 
    .. rubric:: Bug Fixes
 
