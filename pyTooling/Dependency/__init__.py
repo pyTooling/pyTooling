@@ -885,8 +885,8 @@ class ReleaseDetailsWarning(CriticalWarning):
 @export
 class UnresolvedRequirementWarning(Warning):
 	"""
-	A requirement couldn't be resolved: the package index doesn't know its project, or can't describe the release
-	selected for it.
+	A requirement couldn't be resolved: the package index doesn't know its project, no release matches it, or the index
+	can't describe the release selected for it.
 
 	The requirement stays in the resolution, with the reason as its status.
 
@@ -897,7 +897,7 @@ class UnresolvedRequirementWarning(Warning):
 	"""
 
 	_projectName: str                        #: Name of the required project.
-	_version:     Nullable[SemanticVersion]  #: Version of the selected release, or ``None`` for an unknown project.
+	_version:     Nullable[SemanticVersion]  #: Version of the selected release, or ``None`` if none was selected.
 
 	def __init__(
 		self,
@@ -911,7 +911,7 @@ class UnresolvedRequirementWarning(Warning):
 
 		:param message:     The warning's message.
 		:param projectName: The name of the required project.
-		:param version:     Optional, the version of the selected release; ``None`` for an unknown project.
+		:param version:     Optional, the version of the selected release; ``None`` if none was selected.
 		"""
 		super().__init__(message)
 		self._projectName = projectName
@@ -931,7 +931,7 @@ class UnresolvedRequirementWarning(Warning):
 		"""
 		Read-only property to access the version of the release selected for the requirement (:attr:`_version`).
 
-		:returns: The release's version, or ``None`` for an unknown project or if it wasn't recorded.
+		:returns: The release's version, or ``None`` if none was selected or if it wasn't recorded.
 		"""
 		return self._version
 

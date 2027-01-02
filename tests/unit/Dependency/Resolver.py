@@ -261,12 +261,22 @@ class Selection(ResolverTestcase):
 					self.assertEqual(expected, str(resolution.Requirements[0].Release.Version))
 
 	def test_NoMatchingRelease(self) -> None:
-		resolution = Resolver(self._Index()).ResolveRequirements([Requirement("old >= 2.0")])
+		"""A requirement matched by no release is reported as a warning, and stays in the resolution."""
+		with WarningCollector() as warnings:
+			resolution = Resolver(self._Index()).ResolveRequirements([Requirement("old >= 2.0")])
+
 		old = resolution.Requirements[0]
 
 		self.assertIs(ResolutionStatus.NoMatchingRelease, old.Status)
 		self.assertEqual("old", old.Project.Name)
 		self.assertIsNone(old.Release)
+
+		self.assertEqual(1, len(warnings.Warnings))
+		warning = warnings.Warnings[0]
+		self.assertIsInstance(warning, UnresolvedRequirementWarning)
+		self.assertEqual("Package 'old' has no release matching 'old>=2.0'.", str(warning))
+		self.assertEqual("old", warning.ProjectName)
+		self.assertIsNone(warning.Version)
 
 	def test_SameProjectTwice(self) -> None:
 		"""A later requirement of a project replaces the earlier one, in its position."""

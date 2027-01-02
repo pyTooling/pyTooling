@@ -367,8 +367,8 @@ A tree is resolved level by level. A requirement which can't pass a step leaves 
    canvas = drawResolution()
 
 #. **Take the requirements.** If a list requires a project twice, the later requirement replaces the earlier one. In
-   requirements files, the statement of the including file wins over the one of the included file
-   (:attr:`~pyTooling.Dependency.Python.RequirementsFile.AllRequirements`).
+   requirements files, the statement of the including file wins over the one of the included file, and gets the extras
+   of both (:attr:`~pyTooling.Dependency.Python.RequirementsFile.AllRequirements`).
 #. **Check the requirement.** The marker is checked only if the resolver has an environment. A cycle is found by the
    project's name: it's required further up the path already. The requirement then refers to the release selected there.
 #. **Look up the project.** The package index is asked for the project and the list of its releases.
@@ -425,7 +425,8 @@ A package index publishes the requirements of a release as one list. A marker sa
 
 * ``None`` is the group of the requirements without an extra. A requirement for a platform or for some versions of
   Python belongs to it, too, like ``colorama`` above.
-* Each extra is a group. ``code_style`` and ``code-style`` are the same extra.
+* Each extra is a group. ``code_style`` and ``code-style`` are the same extra. A requirement naming several extras
+  (``extra == "xml" or extra == "all"``) belongs to each of these groups.
 
 The resolver follows the group ``None``, and the group of each extra the requirement names: ``pyTooling[yaml]`` follows
 two groups. :attr:`ResolvedRequirement.Extra <pyTooling.Dependency.Resolver.ResolvedRequirement.Extra>` tells which
@@ -452,7 +453,7 @@ A :ref:`critical warning <WARNING>` needs a :class:`~pyTooling.Warning.WarningCo
      - reading a file
      - yes
    * - :class:`~pyTooling.Dependency.UnresolvedRequirementWarning`
-     - *Look up*, *Describe*
+     - *Look up*, *Select*, *Describe*
      - no
    * - :class:`~pyTooling.Dependency.PackageIndexFailureWarning`
      - *Look up*, *Describe*
@@ -476,8 +477,8 @@ A :ref:`critical warning <WARNING>` needs a :class:`~pyTooling.Warning.WarningCo
      - *Collect*
      - yes
 
-There is no warning if no release matches, a marker doesn't apply, a cycle is closed, or the limit is reached. Only the
-requirement's status tells it. All warnings are explained in :ref:`DEPENDENCIES/Exceptions`.
+There is no warning if a marker doesn't apply, a cycle is closed, or the limit is reached. Only the requirement's status
+tells it. All warnings are explained in :ref:`DEPENDENCIES/Exceptions`.
 
 
 .. _DEPENDENCIES/Exceptions:
@@ -507,8 +508,9 @@ declare). Requirements of a release whose marker names an extra the release does
 :class:`~pyTooling.Dependency.UndeclaredExtraMarkerWarning`. A license that can't be resolved is reported as an
 :class:`~pyTooling.Dependency.UnknownLicenseWarning`, a project URL that isn't a URL as an
 :class:`~pyTooling.Dependency.UnparsableURLWarning`. A requirement a :class:`~pyTooling.Dependency.Resolver.Resolver`
-can't resolve, because the index doesn't know its project or can't describe the selected release, is reported as an
-:class:`~pyTooling.Dependency.UnresolvedRequirementWarning`; it stays in the resolution, with the reason as its status.
+can't resolve, because the index doesn't know its project, no release matches it, or the index can't describe the
+selected release, is reported as an :class:`~pyTooling.Dependency.UnresolvedRequirementWarning`; it stays in the
+resolution, with the reason as its status.
 Shared license overrides read from the copy shipped with pyTooling, because fetching them failed, are reported as a
 :class:`~pyTooling.Dependency.PackageOverridesFetchWarning`.
 

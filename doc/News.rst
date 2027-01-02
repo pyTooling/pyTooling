@@ -26,6 +26,18 @@ Version 10.x (2026)
      * Parameter ``isMonospaced`` of :class:`~pyTooling.Cartesian2D.Drawing.Font`: in an SVG image, a text in a
        monospaced font is as wide as computed, whatever font the viewer has.
 
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Dependency`
+
+     * A requirement, whose marker names several extras (``extra == "xml" or extra == "all"``), was a requirement of
+       the first one only.
+     * If a requirements file states a package, which an included file states with extras, the extras were lost. Like
+       pip, :attr:`RequirementsFile.AllRequirements <pyTooling.Dependency.Python.RequirementsFile.AllRequirements>`
+       combines the extras of all statements.
+     * A :class:`~pyTooling.Dependency.Resolver.Resolver` didn't report a requirement, which no release matches. It's an
+       :class:`~pyTooling.Dependency.UnresolvedRequirementWarning` now.
+
    .. rubric:: Documentation
 
    * The page about package dependencies shows the layers from a license to a dependency table
