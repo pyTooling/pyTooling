@@ -46,6 +46,8 @@ A :class:`Component` is a model of what it shows. It computes its size before it
       |rarr| Axes, grid lines, titles and a legend around a plot area.
    :mod:`pyTooling.Cartesian2D.Components.Plot`
       |rarr| The data in the plot area of a diagram.
+   :mod:`pyTooling.Cartesian2D.Components.Annotation`
+      |rarr| Lines in the plot area of a diagram, which mark a value or measure a distance.
    :mod:`pyTooling.Cartesian2D.Components.Style`
       |rarr| The styles of components.
    :mod:`pyTooling.Cartesian2D.Drawing`

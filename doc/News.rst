@@ -45,6 +45,9 @@ Version 10.x (2026)
        the values can be written at the bars (:ref:`STRUCT/Cartesian2D/Components/BarPlot`).
      * :class:`~pyTooling.Cartesian2D.Components.Plot.LinePlot` connects the values of a series by a line, with optional
        dots and values at its points (:ref:`STRUCT/Cartesian2D/Components/LinePlot`).
+     * In the plot area of a diagram, a :class:`~pyTooling.Cartesian2D.Components.Annotation.MarkerLine` marks a value,
+       and a :class:`~pyTooling.Cartesian2D.Components.Annotation.MeasurementLine` shows the distance of two values
+       (:ref:`STRUCT/Cartesian2D/Components/Annotation`).
      * Parameter ``characters`` of :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` names LaTeX code for a
        character. A control character, which LaTeX doesn't accept, is drawn as an empty box, and reported by an
        :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` (:ref:`RENDER/Cartesian2D/TikZ/Characters`).
