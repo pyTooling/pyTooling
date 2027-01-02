@@ -74,7 +74,7 @@ class UnsupportedCharacterWarning(Warning):
 	"""
 	A character of a text can't be written in the output format, so a replacement is drawn at its place.
 
-	For example, LaTeX' text fonts have no emoji (:class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer`).
+	For example, LaTeX accepts no control characters (:class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer`).
 
 	.. attention::
 
@@ -82,7 +82,7 @@ class UnsupportedCharacterWarning(Warning):
 	   replacement in the drawing still shows, that a character is missing.
 	"""
 
-	_character: str  #: The character, which can be composed of several code points, like an emoji with a skin tone.
+	_character: str  #: The character, which can't be written.
 	_text:      str  #: The text with the character.
 
 	def __init__(self, message: str, /, *, character: str, text: str) -> None:
@@ -102,7 +102,7 @@ class UnsupportedCharacterWarning(Warning):
 		"""
 		Read-only property to access the character, which can't be written (:attr:`_character`).
 
-		:returns: The character, which can be composed of several code points.
+		:returns: The character.
 		"""
 		return self._character
 

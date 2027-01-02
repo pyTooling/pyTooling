@@ -467,13 +467,13 @@ class Files(Chart):
 				self.assertIn("{Compile};", content)
 
 	def test_TikZ_Emoji(self) -> None:
+		"""An emoji is written as is, and isn't reported."""
 		_span("🐍 Python", 95, 99, self._trace, "job")
 		with WarningCollector() as collector:
 			content = self._Write("tex").decode("utf-8")
 
-		self.assertNotIn("🐍", content)
-		self.assertIn(r"\framebox", content)
-		self.assertEqual(["🐍"], [warning.Character for warning in collector.Warnings])
+		self.assertIn("{🐍 Python};", content)
+		self.assertEqual([], collector.Warnings)
 
 	@skipUnless(HAS_MATPLOTLIB, "Test requires matplotlib.")
 	def test_Matplotlib(self) -> None:

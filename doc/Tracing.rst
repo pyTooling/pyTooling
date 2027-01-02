@@ -631,13 +631,13 @@ SVG, TikZ, PNG and PDF by Cartesian2D
 
 .. attention::
 
-   A name can have characters, which a file format doesn't support. They aren't dropped: a replacement is drawn at their
-   place, and an :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` is reported to the
-   :class:`~pyTooling.Warning.WarningCollector`.
+   An SVG image can't have control characters, like the one starting a terminal's escape sequence. In the name of a
+   timespan, each is replaced by the character ``U+FFFD``, and an
+   :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` is reported to the
+   :class:`~pyTooling.Warning.WarningCollector`. A line break is replaced by a space.
 
-   * An emoji is an empty box in a TikZ picture (:ref:`RENDER/Cartesian2D/TikZ/Characters`).
-   * A control character, like the one starting a terminal's escape sequence, is the character ``U+FFFD``. A line break
-     is a space.
+   All other characters are written as is, also emoji. A TikZ picture with emoji needs LuaLaTeX, and a font with emoji
+   in the document (:ref:`RENDER/Cartesian2D/TikZ/Characters`).
 
 
 .. _TRACING/Render/Plotly:

@@ -94,10 +94,10 @@ class TikZRenderer(Renderer[str, str]):
 	A text's lines are nodes anchored on their baselines. TikZ can't outline the glyphs of a text, so a text with a
 	stroke raises :exc:`ValueError`.
 
-	LaTeX' text fonts have no emoji, and LaTeX accepts no control characters. An empty box is drawn at the place of such a
-	character, and an :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` reports it. :attr:`Characters`
-	can name LaTeX code for a character, which is written instead. Any other character is written as is; whether it's
-	typeset depends on the LaTeX engine and the fonts of the document.
+	LaTeX accepts no control characters. An empty box is drawn at the place of such a character, and an
+	:class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` reports it. Any other character is written as is,
+	also an emoji; whether it's typeset depends on the LaTeX engine and the fonts of the document. :attr:`Characters` can
+	name LaTeX code for a character, which is written instead.
 	"""
 
 	FORMATS: ClassVar[type[TikZFormat]] = TikZFormat  #: The file formats this renderer writes, by file suffix.
@@ -130,16 +130,9 @@ class TikZRenderer(Renderer[str, str]):
 		"~":  r"\textasciitilde{}",
 		"^":  r"\textasciicircum{}"
 	})  #: Translation table escaping the special characters of LaTeX.
-	_EMOJI:              ClassVar[str] = (
-		r"(?:[\u231A\u231B\u23E9-\u23EC\u23F0\u23F3\u25FD\u25FE\u2614\u2615\u2648-\u2653\u267F\u2693\u26A1\u26AA\u26AB"
-		r"\u26BD\u26BE\u26C4\u26C5\u26CE\u26D4\u26EA\u26F2\u26F3\u26F5\u26FA\u26FD\u2705\u270A\u270B\u2728\u274C\u274E"
-		r"\u2753-\u2755\u2757\u2795-\u2797\u27B0\u27BF\u2B1B\u2B1C\u2B50\u2B55\U00010000-\U0010FFFF]\uFE0F?|.\uFE0F)"
-		r"[\U0001F3FB-\U0001F3FF]?"
-	)  #: Pattern of an emoji: shown as emoji by default, outside of the BMP, or followed by the emoji variation selector.
 	_UNSUPPORTED:        ClassVar[str] = (
-		r"[0-9#*]\uFE0F?\u20E3|[\U0001F1E6-\U0001F1FF]{2}|" + _EMOJI + r"(?:\u200D" + _EMOJI + r")*"
-		r"|[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\uD800-\uDFFF\uFFFD]"
-	)  #: Pattern of a character replaced by a box: a key, a flag, one or several joined emoji, or a control character.
+		r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\uD800-\uDFFF]"
+	)  #: Pattern of a character replaced by a box: a control character, or a surrogate.
 	_BOX:                ClassVar[str] = (
 		r"{\fboxsep=0pt\framebox[0.55em]{\rule{0pt}{0.7em}}}"
 	)  #: LaTeX code of the empty box drawn for a character, which can't be typeset.
@@ -750,8 +743,8 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		Write a line of a text as LaTeX code.
 
-		The special characters of LaTeX are escaped. A character of :attr:`Characters` is written as its LaTeX code, and an
-		emoji or control character as an empty box, which is reported by an
+		The special characters of LaTeX are escaped. A character of :attr:`Characters` is written as its LaTeX code, and a
+		control character as an empty box, which is reported by an
 		:class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning`.
 
 		:param line: The line.

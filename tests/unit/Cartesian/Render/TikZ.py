@@ -675,56 +675,51 @@ class Characters(Testcase):
 		self.assertEqual((r"100\% \& more", []), self._Render("100% & more"))
 
 	def test_Emoji(self) -> None:
-		code, warnings = self._Render("🐍 Python_3")
+		"""An emoji is written as is, also one composed of several code points, and isn't reported."""
+		for content in (
+			"🐍 Python",
+			"\u2705",                      # in the BMP
+			"\u26A0\uFE0F",                # a text symbol requested as emoji
+			"\U0001F44D\U0001F3FD",        # with a skin tone
+			"\U0001F468\u200D\U0001F4BB",  # two emoji joined to one
+			"\U0001F1E9\U0001F1EA",        # a flag
+			"1\uFE0F\u20E3"                # a key
+		):
+			with self.subTest(content=ascii(content)):
+				self.assertEqual((content, []), self._Render(content))
 
-		self.assertEqual(self.BOX + r" Python\_3", code)
+	def test_ControlCharacter(self) -> None:
+		code, warnings = self._Render("\x1B[31m Python_3")
+
+		self.assertEqual(self.BOX + r"[31m Python\_3", code)
 		self.assertEqual(1, len(warnings))
 		self.assertIsInstance(warnings[0], UnsupportedCharacterWarning)
-		self.assertEqual("Character '\\U0001f40d' can't be typeset by LaTeX.", str(warnings[0]))
+		self.assertEqual("Character '\\x1b' can't be typeset by LaTeX.", str(warnings[0]))
 		self.assertEqual((
-			"Got text '🐍 Python_3'.",
+			"Got text '\\x1b[31m Python_3'.",
 			"An empty box is drawn at its place.",
 			"Name LaTeX code for the character by parameter 'characters'."
 		), warnings[0].Notes)
-		self.assertEqual("🐍", warnings[0].Character)
-		self.assertEqual("🐍 Python_3", warnings[0].Text)
+		self.assertEqual("\x1B", warnings[0].Character)
+		self.assertEqual("\x1B[31m Python_3", warnings[0].Text)
 
-	def test_Sequences(self) -> None:
-		"""An emoji composed of several code points is one box."""
-		for character in (
-			"\u2705",                                    # in the BMP, shown as emoji by default
-			"\u26A0\uFE0F",                              # a text symbol requested as emoji
-			"\U0001F44D\U0001F3FD",                      # with a skin tone
-			"\U0001F468\u200D\U0001F4BB",                # two emoji joined to one
-			"\U0001F469\U0001F3FD\u200D\u2764\uFE0F",   # joined, with a skin tone and a text symbol
-			"\U0001F1E9\U0001F1EA",                      # a flag
-			"1\uFE0F\u20E3",                             # a key
-			"\x1B",                                      # a control character
-			"\uFFFD"                                     # the replacement character
-		):
-			with self.subTest(character=ascii(character)):
-				code, warnings = self._Render(f"a{character}b")
-
-				self.assertEqual(f"a{self.BOX}b", code)
-				self.assertEqual([character], [warning.Character for warning in warnings])
-
-	def test_SeveralEmoji(self) -> None:
-		code, warnings = self._Render("🇩🇪🇫🇷 🐍")
+	def test_SeveralControlCharacters(self) -> None:
+		code, warnings = self._Render("\x00\x7F \uD800")
 
 		self.assertEqual(f"{self.BOX}{self.BOX} {self.BOX}", code)
-		self.assertEqual(["🇩🇪", "🇫🇷", "🐍"], [warning.Character for warning in warnings])
+		self.assertEqual(["\x00", "\x7F", "\uD800"], [warning.Character for warning in warnings])
 
 	def test_NoCollector(self) -> None:
 		"""Without a collector, the box is drawn, and no exception is raised."""
-		self.assertIn(self.BOX, "\n".join(_Lines(Text(Point2D(0, 0), "🐍"))))
+		self.assertIn(self.BOX, "\n".join(_Lines(Text(Point2D(0, 0), "\x1B"))))
 
 	def test_Characters(self) -> None:
 		"""The longest given character is replaced by its LaTeX code, which isn't escaped. Others are reported."""
 		characters = {"→": r"$\rightarrow$", "🐍": r"\emoji{snake}", "⚠": "!", "⚠️": "!!", ".": "."}
-		code, warnings = self._Render("🐍 → ⚠ ⚠️ 🐢. &", characters=characters)
+		code, warnings = self._Render("🐍 → ⚠ ⚠️ 🐢. & \x1B", characters=characters)
 
-		self.assertEqual(rf"\emoji{{snake}} $\rightarrow$ ! !! {self.BOX}. \&", code)
-		self.assertEqual(["🐢"], [warning.Character for warning in warnings])
+		self.assertEqual(rf"\emoji{{snake}} $\rightarrow$ ! !! 🐢. \& {self.BOX}", code)
+		self.assertEqual(["\x1B"], [warning.Character for warning in warnings])
 
 	def test_Characters_Property(self) -> None:
 		self.assertEqual({}, TikZRenderer(Canvas2D()).Characters)

@@ -317,32 +317,34 @@ stroke raises :exc:`ValueError`.
 
 .. _RENDER/Cartesian2D/TikZ/Characters:
 
-Characters without a Glyph
-==========================
+Characters
+==========
 
-The text fonts of LaTeX have no emoji: pdfLaTeX stops with an error, and XeLaTeX and LuaLaTeX leave an empty place. So
-the renderer draws an empty box at the place of an emoji, and reports an
-:class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` to the
-:class:`~pyTooling.Warning.WarningCollector`. An emoji composed of several code points, like a flag, is one box. A
-control character, like the one starting a terminal's escape sequence, is handled the same way.
+A text is written as is, also an emoji. Whether a character is typeset depends on the LaTeX engine and the fonts of the
+document: LuaLaTeX supports Unicode, and typesets emoji, if the document has a font for them. Without such a font, it
+leaves out the character, and writes ``Missing character`` into its log file. pdfLaTeX stops with an error at a character
+it doesn't know.
+
+.. code-block:: LaTeX
+
+   \usepackage{fontspec}
+   \directlua{luaotfload.add_fallback("emoji", {"NotoColorEmoji:mode=harf;"})}
+   \setsansfont{DejaVu Sans}[RawFeature={fallback=emoji}]
 
 Parameter ``characters`` names LaTeX code for a character, which is written instead. It works for any character, e.g.
-for an arrow, which pdfLaTeX doesn't know. To keep an emoji for a document with an emoji font, name the emoji itself.
+for an arrow in a document for pdfLaTeX.
+
+LaTeX accepts no control characters, like the one starting a terminal's escape sequence. The renderer draws an empty box
+at its place, and reports an :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` to the
+:class:`~pyTooling.Warning.WarningCollector`.
 
 .. code-block:: Python
 
-   characters = {
-     "→":  r"$\rightarrow$",   # LaTeX code
-     "🐍": "🐍"                # written as is
-   }
    with WarningCollector() as collector:
-     TikZRenderer(canvas, characters=characters).Write(Path("Chart.tex"))
+     TikZRenderer(canvas, characters={"→": r"$\rightarrow$"}).Write(Path("Chart.tex"))
 
    for warning in collector.Warnings:
-     print(warning)             # Character '\u2705' can't be typeset by LaTeX.
-
-All other characters are written as is. Whether they are typeset depends on the LaTeX engine and the fonts of the
-document.
+     print(warning)             # Character '\x1b' can't be typeset by LaTeX.
 
 
 .. _RENDER/Cartesian2D/Matplotlib:
