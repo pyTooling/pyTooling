@@ -40,8 +40,8 @@ Version 10.x (2026)
        classes in an SVG image. If there are negative values, the axes cross each other at zero
        (:ref:`STRUCT/Cartesian2D/Components/DiagramCrossing`).
      * :class:`~pyTooling.Cartesian2D.Components.Plot.BarPlot` draws the values of several series as vertical or
-       horizontal bars, beside each other or stacked. A single bar can have a color of its own
-       (:ref:`STRUCT/Cartesian2D/Components/BarPlot`).
+       horizontal bars, beside each other or stacked. A single bar can have a color of its own, and
+       the values can be written at the bars (:ref:`STRUCT/Cartesian2D/Components/BarPlot`).
      * Parameter ``characters`` of :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` names LaTeX code for a
        character. A control character, which LaTeX doesn't accept, is drawn as an empty box, and reported by an
        :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` (:ref:`RENDER/Cartesian2D/TikZ/Characters`).

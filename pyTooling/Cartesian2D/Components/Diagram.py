@@ -2090,10 +2090,11 @@ class PlotElement(metaclass=ExtendedType, slots=True):
 		return self._parent
 
 	@abstractmethod
-	def _CreateElements(self) -> list[Element2D[float]]:
+	def _CreateElements(self, style: DiagramStyle) -> list[Element2D[float]]:
 		"""
 		Draw the element by its axes. The origin is the upper left corner of the plot area.
 
+		:param style:                  The style of the diagram.
 		:returns:                      A list of new elements.
 		:raises CategoryNotFoundError: If a category axis has no category with a used ID.
 		:raises OutOfRangeError:       If a value is outside of its axis.
@@ -2569,7 +2570,7 @@ class DiagramBox(Component):
 				shapes += axis._CreateGrid(self._style, left, top, right, bottom)
 
 		for plot in self._plots:
-			group = Group2D(children=plot._CreateElements(), cssClasses=(plot._CSS_CLASS, ))
+			group = Group2D(children=plot._CreateElements(self._style), cssClasses=(plot._CSS_CLASS, ))
 			if len(group._children) > 0:
 				group.Move(self._corner)
 				shapes.append(group)
