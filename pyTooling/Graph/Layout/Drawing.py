@@ -65,7 +65,7 @@ from pyTooling.MetaClasses         import ExtendedType
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D, Vector2D, Corner
 from pyTooling.Cartesian2D.Shapes  import Shape, Port, MarkerPlacement, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, Marker, ArrowMarker, \
+from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, PatternFill, Marker, ArrowMarker, \
                                           LineSegment2D, Circle, Path, CorneredPolygon, Polyline, Rectangle, Text, \
                                           TextAlignment, VerticalAnchor
 from pyTooling.Graph               import Vertex
@@ -205,6 +205,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:raises TypeError:      If parameter 'vertexFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
 		:raises ValueError:     If parameter 'labelFill' is None.
 		:raises TypeError:      If parameter 'labelFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError:      If parameter 'labelFill' is of type :class:`~pyTooling.Cartesian2D.Drawing.PatternFill`.
 		:raises ValueError:     If parameter 'edgeStroke' is None.
 		:raises TypeError:      If parameter 'edgeStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
 		:raises TypeError:      If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
@@ -254,6 +255,11 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		elif not isinstance(labelFill, Fill):
 			ex = TypeError("Parameter 'labelFill' is not of type 'Fill'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(labelFill)}'.")
+			raise ex
+		elif isinstance(labelFill, PatternFill):
+			ex = TypeError("Parameter 'labelFill' is a pattern.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(labelFill)}'.")
+			ex.add_note("Use 'Fill' for a text.")
 			raise ex
 
 		if edgeStroke is None:

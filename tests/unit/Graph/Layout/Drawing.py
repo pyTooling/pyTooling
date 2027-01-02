@@ -38,7 +38,7 @@ from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D, Lin
                                            CubicBezierSegment2D, Corner, ArcCorner, BezierCorner, ChamferCorner
 from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, MarkerPlacement, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups   import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, Marker, ArrowMarker, \
+from pyTooling.Cartesian2D.Drawing  import Font, Fill, HatchFill, Stroke, RGBAColor, LineStyle, Marker, ArrowMarker, \
                                            OpenArrowMarker, DiamondMarker, RectangleMarker, Circle, Polygon, \
                                            CorneredPolygon, Path, Polyline, Rectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Subgraph, Vertex
@@ -56,7 +56,8 @@ if __name__ == "__main__":  # pragma: no cover
 	exit(1)
 
 
-RED = RGBAColor(255, 0, 0)
+RED =   RGBAColor(255, 0, 0)
+HATCH = HatchFill(RED)
 
 DIRECTIONS = {
 	PortSide.North: Vector2D(0, -1),
@@ -165,6 +166,7 @@ class Settings(Testcase):
 			({"vertexFill": RED},    TypeError,  "Parameter 'vertexFill' is not of type 'Fill'."),
 			({"labelFill": None},    ValueError, "Parameter 'labelFill' is None."),
 			({"labelFill": RED},     TypeError,  "Parameter 'labelFill' is not of type 'Fill'."),
+			({"labelFill": HATCH},   TypeError,  "Parameter 'labelFill' is a pattern."),
 			({"edgeStroke": None},   ValueError, "Parameter 'edgeStroke' is None."),
 			({"edgeStroke": RED},    TypeError,  "Parameter 'edgeStroke' is not of type 'Stroke'."),
 			({"arrowLength": "8"},   TypeError,  "Parameter 'arrowLength' is not of type 'float' or 'int'."),

@@ -513,7 +513,14 @@ class Stroke(metaclass=ExtendedType, slots=True):
 
 @export
 class Fill(metaclass=ExtendedType, slots=True):
-	"""The style of an area: its color."""
+	"""
+	The style of an area: its color.
+
+	.. seealso::
+
+	   :class:`PatternFill`
+	      |rarr| An area with a pattern of lines or dots, like :class:`HatchFill`.
+	"""
 
 	_color: Color  #: Color of the area.
 
@@ -548,7 +555,7 @@ class Fill(metaclass=ExtendedType, slots=True):
 		Compare two fills for equality.
 
 		:param other:      Operand to compare against.
-		:returns:          ``True``, if both fills have the same color.
+		:returns:          ``True``, if both fills are of the same class and have the same color.
 		:raises TypeError: If the second operand is not of type :class:`Fill`.
 		"""
 		if not isinstance(other, Fill):
@@ -557,14 +564,14 @@ class Fill(metaclass=ExtendedType, slots=True):
 			ex.add_note("Supported types for second operand: Fill")
 			raise ex
 
-		return self._color == other._color
+		return self.__class__ is other.__class__ and self._color == other._color
 
 	def __ne__(self, other: Any) -> bool:
 		"""
 		Compare two fills for inequality.
 
 		:param other:      Operand to compare against.
-		:returns:          ``True``, if the fills differ in color.
+		:returns:          ``True``, if the fills differ in class, color or pattern.
 		:raises TypeError: If the second operand is not of type :class:`Fill`.
 		"""
 		if not isinstance(other, Fill):
@@ -573,15 +580,15 @@ class Fill(metaclass=ExtendedType, slots=True):
 			ex.add_note("Supported types for second operand: Fill")
 			raise ex
 
-		return self._color != other._color
+		return not self == other
 
 	def __hash__(self) -> int:
 		"""
-		Returns a hash of the fill's color, so equal fills have the same hash.
+		Returns a hash of the fill's class and color, so equal fills have the same hash.
 
 		:returns: The hash value.
 		"""
-		return hash(self._color)
+		return hash((self.__class__, self._color))
 
 	def __repr__(self) -> str:
 		"""
@@ -590,6 +597,372 @@ class Fill(metaclass=ExtendedType, slots=True):
 		:returns: The string representation of the fill.
 		"""
 		return f"Fill({self._color!r})"
+
+
+@export
+@abstractclass
+class PatternFill(Fill):
+	"""
+	Abstract base-class of a fill with a pattern of lines or dots on an optional background.
+
+	The pattern is a grid of square cells. It is fixed to the origin of the drawing, not to the filled area: the lines of
+	areas side by side continue, also if the areas are in different groups. Moving an area moves its border over the
+	pattern, and rotating an area or its group doesn't rotate the pattern.
+
+	:attr:`~Fill.Color` is the color of the lines or dots. Without a background, what is behind the area is seen between
+	them.
+
+	Texts can't have a pattern.
+	"""
+
+	_SYMMETRY: ClassVar[int] = 90  #: Angle in degrees, by which a turned pattern looks the same.
+
+	_background: Nullable[Color]  #: Color between the lines or dots, or ``None`` for a transparent background.
+	_distance:   float            #: Distance of two neighboring lines or dots.
+	_angle:      float            #: Angle of the pattern in degrees, counterclockwise with the y-axis up.
+
+	def __init__(
+		self,
+		color:      Color,
+		*,
+		background: Nullable[Color] = None,
+		distance:   float = 4.0,
+		angle:      float = 45.0
+	) -> None:
+		"""
+		Initializes a pattern from its colors, its distance and its angle.
+
+		:param color:       Color of the lines or dots, in any color system.
+		:param background:  Optional, color between the lines or dots. Default: ``None``, transparent.
+		:param distance:    Optional, distance between the centers of two neighboring lines or dots, in the unit of the
+		                    coordinates. Default: ``4.0``.
+		:param angle:       Optional, angle of the pattern in degrees, counterclockwise with the y-axis up. Default:
+		                    ``45.0``.
+		:raises ValueError: If parameter 'color' is None.
+		:raises TypeError:  If parameter 'color' is not of type :class:`Color`.
+		:raises TypeError:  If parameter 'background' is not of type :class:`Color`.
+		:raises ValueError: If parameter 'distance' is None.
+		:raises TypeError:  If parameter 'distance' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'distance' isn't positive.
+		:raises ValueError: If parameter 'distance' isn't finite.
+		:raises ValueError: If parameter 'angle' is None.
+		:raises TypeError:  If parameter 'angle' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'angle' isn't finite.
+		"""
+		super().__init__(color)
+
+		if background is not None and not isinstance(background, Color):
+			ex = TypeError("Parameter 'background' is not of type 'Color'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(background)}'.")
+			raise ex
+
+		if distance is None:
+			raise ValueError("Parameter 'distance' is None.")
+		elif not isinstance(distance, (float, int)):
+			ex = TypeError("Parameter 'distance' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(distance)}'.")
+			raise ex
+		elif distance <= 0:
+			ex = ValueError("Parameter 'distance' isn't positive.")
+			ex.add_note(f"Got value '{distance}'.")
+			raise ex
+		elif not isfinite(distance):
+			ex = ValueError("Parameter 'distance' isn't finite.")
+			ex.add_note(f"Got value '{distance}'.")
+			raise ex
+
+		if angle is None:
+			raise ValueError("Parameter 'angle' is None.")
+		elif not isinstance(angle, (float, int)):
+			ex = TypeError("Parameter 'angle' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(angle)}'.")
+			raise ex
+		elif not isfinite(angle):
+			ex = ValueError("Parameter 'angle' isn't finite.")
+			ex.add_note(f"Got value '{angle}'.")
+			raise ex
+
+		self._background = background
+		self._distance =   distance
+		self._angle =      angle % self._SYMMETRY
+
+	@readonly
+	def Background(self) -> Nullable[Color]:
+		"""
+		Read-only property to access the color between the lines or dots (:attr:`_background`).
+
+		:returns: The background's color, or ``None``, if the background is transparent.
+		"""
+		return self._background
+
+	@readonly
+	def Distance(self) -> float:
+		"""
+		Read-only property to access the distance between the centers of two neighboring lines or dots (:attr:`_distance`).
+
+		:returns: The distance, in the unit of the coordinates.
+		"""
+		return self._distance
+
+	@readonly
+	def Angle(self) -> float:
+		"""
+		Read-only property to access the angle of the pattern (:attr:`_angle`).
+
+		The angle is reduced to the smallest one, which gives the same pattern: from 0 to less than 180 degrees for parallel
+		lines, and from 0 to less than 90 degrees for crossed lines and dots.
+
+		:returns: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		return self._angle
+
+	def __eq__(self, other: Any) -> bool:
+		"""
+		Compare two fills for equality.
+
+		:param other:      Operand to compare against.
+		:returns:          ``True``, if both fills are of the same class and have the same colors, distance and angle.
+		:raises TypeError: If the second operand is not of type :class:`Fill`.
+		"""
+		if not super().__eq__(other) or self._distance != other._distance or self._angle != other._angle:
+			return False
+		elif self._background is None or other._background is None:
+			return self._background is other._background
+
+		return self._background == other._background
+
+	def __hash__(self) -> int:
+		"""
+		Returns a hash of the fill's class, colors, distance and angle, so equal fills have the same hash.
+
+		:returns: The hash value.
+		"""
+		return hash((self.__class__, self._color, self._background, self._distance, self._angle))
+
+
+@export
+class HatchFill(PatternFill):
+	"""
+	A hatched area: a pattern of parallel lines.
+
+	An angle of 0 degrees gives horizontal lines, and an angle of 90 degrees vertical lines.
+	"""
+
+	_SYMMETRY: ClassVar[int] = 180  #: Angle in degrees, by which a turned pattern looks the same.
+
+	_lineWidth: float  #: Width of the lines.
+
+	def __init__(
+		self,
+		color:      Color,
+		*,
+		background: Nullable[Color] = None,
+		distance:   float = 4.0,
+		lineWidth:  float = 1.0,
+		angle:      float = 45.0
+	) -> None:
+		"""
+		Initializes a hatched fill from its colors, and the distance, width and angle of its lines.
+
+		:param color:       Color of the lines, in any color system.
+		:param background:  Optional, color between the lines. Default: ``None``, transparent.
+		:param distance:    Optional, distance between the centers of two neighboring lines, in the unit of the coordinates.
+		                    Default: ``4.0``.
+		:param lineWidth:   Optional, width of the lines, in the unit of the coordinates. Default: ``1.0``.
+		:param angle:       Optional, angle of the lines in degrees, counterclockwise with the y-axis up. Default: ``45.0``.
+		:raises ValueError: If parameter 'color' is None.
+		:raises TypeError:  If parameter 'color' is not of type :class:`Color`.
+		:raises TypeError:  If parameter 'background' is not of type :class:`Color`.
+		:raises ValueError: If parameter 'distance' is None.
+		:raises TypeError:  If parameter 'distance' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'distance' isn't positive.
+		:raises ValueError: If parameter 'distance' isn't finite.
+		:raises ValueError: If parameter 'lineWidth' is None.
+		:raises TypeError:  If parameter 'lineWidth' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'lineWidth' isn't positive.
+		:raises ValueError: If parameter 'lineWidth' isn't smaller than parameter 'distance'. |br|
+		                    Use :class:`Fill` for an area without gaps.
+		:raises ValueError: If parameter 'angle' is None.
+		:raises TypeError:  If parameter 'angle' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'angle' isn't finite.
+		"""
+		super().__init__(color, background=background, distance=distance, angle=angle)
+
+		if lineWidth is None:
+			raise ValueError("Parameter 'lineWidth' is None.")
+		elif not isinstance(lineWidth, (float, int)):
+			ex = TypeError("Parameter 'lineWidth' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(lineWidth)}'.")
+			raise ex
+		elif lineWidth <= 0:
+			ex = ValueError("Parameter 'lineWidth' isn't positive.")
+			ex.add_note(f"Got value '{lineWidth}'.")
+			raise ex
+		elif not lineWidth < distance:
+			ex = ValueError("Parameter 'lineWidth' isn't smaller than parameter 'distance'.")
+			ex.add_note(f"Got line width '{lineWidth}' and distance '{distance}'.")
+			ex.add_note("Use 'Fill' for an area without gaps.")
+			raise ex
+
+		self._lineWidth = lineWidth
+
+	@readonly
+	def LineWidth(self) -> float:
+		"""
+		Read-only property to access the width of the lines (:attr:`_lineWidth`).
+
+		:returns: The width, in the unit of the coordinates.
+		"""
+		return self._lineWidth
+
+	def __eq__(self, other: Any) -> bool:
+		"""
+		Compare two fills for equality.
+
+		:param other:      Operand to compare against.
+		:returns:          ``True``, if both fills are of the same class and have the same colors, distance, line width and
+		                   angle.
+		:raises TypeError: If the second operand is not of type :class:`Fill`.
+		"""
+		return super().__eq__(other) and self._lineWidth == other._lineWidth
+
+	def __hash__(self) -> int:
+		"""
+		Returns a hash of the fill's class, colors, distance, line width and angle, so equal fills have the same hash.
+
+		:returns: The hash value.
+		"""
+		return hash((self.__class__, self._color, self._background, self._distance, self._lineWidth, self._angle))
+
+	def __repr__(self) -> str:
+		"""
+		Returns the fill's string representation.
+
+		:returns: The string representation of the fill, its colors, and the distance, width and angle of its lines.
+		"""
+		background = "" if self._background is None else f"background={self._background!r}, "
+		return (
+			f"{self.__class__.__name__}({self._color!r}, {background}distance={self._distance}, "
+			f"lineWidth={self._lineWidth}, angle={self._angle})"
+		)
+
+
+@export
+class CrossHatchFill(HatchFill):
+	"""
+	A crosshatched area: a pattern of parallel lines, crossed by perpendicular lines of the same distance and width.
+
+	An angle of 0 degrees gives horizontal and vertical lines.
+	"""
+
+	_SYMMETRY: ClassVar[int] = 90  #: Angle in degrees, by which a turned pattern looks the same.
+
+
+@export
+class DotFill(PatternFill):
+	"""
+	A dotted area: a pattern of dots at the corners of squares.
+
+	An angle of 0 degrees gives horizontal rows and vertical columns of dots. With 45 degrees, each row is shifted by half
+	the distance of its dots.
+	"""
+
+	_radius: float  #: Radius of the dots.
+
+	def __init__(
+		self,
+		color:      Color,
+		*,
+		background: Nullable[Color] = None,
+		distance:   float = 4.0,
+		radius:     float = 1.0,
+		angle:      float = 45.0
+	) -> None:
+		"""
+		Initializes a dotted fill from its colors, the distance and radius of its dots, and the angle of their rows.
+
+		:param color:       Color of the dots, in any color system.
+		:param background:  Optional, color between the dots. Default: ``None``, transparent.
+		:param distance:    Optional, distance between the centers of two neighboring dots, in the unit of the coordinates.
+		                    Default: ``4.0``.
+		:param radius:      Optional, radius of the dots, in the unit of the coordinates. Default: ``1.0``.
+		:param angle:       Optional, angle of the rows of dots in degrees, counterclockwise with the y-axis up. Default:
+		                    ``45.0``.
+		:raises ValueError: If parameter 'color' is None.
+		:raises TypeError:  If parameter 'color' is not of type :class:`Color`.
+		:raises TypeError:  If parameter 'background' is not of type :class:`Color`.
+		:raises ValueError: If parameter 'distance' is None.
+		:raises TypeError:  If parameter 'distance' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'distance' isn't positive.
+		:raises ValueError: If parameter 'distance' isn't finite.
+		:raises ValueError: If parameter 'radius' is None.
+		:raises TypeError:  If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'radius' isn't positive.
+		:raises ValueError: If parameter 'radius' is larger than half of parameter 'distance'. |br|
+		                    Use a larger distance, so the dots don't overlap.
+		:raises ValueError: If parameter 'angle' is None.
+		:raises TypeError:  If parameter 'angle' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'angle' isn't finite.
+		"""
+		super().__init__(color, background=background, distance=distance, angle=angle)
+
+		if radius is None:
+			raise ValueError("Parameter 'radius' is None.")
+		elif not isinstance(radius, (float, int)):
+			ex = TypeError("Parameter 'radius' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(radius)}'.")
+			raise ex
+		elif radius <= 0:
+			ex = ValueError("Parameter 'radius' isn't positive.")
+			ex.add_note(f"Got value '{radius}'.")
+			raise ex
+		elif not 2 * radius <= distance:
+			ex = ValueError("Parameter 'radius' is larger than half of parameter 'distance'.")
+			ex.add_note(f"Got radius '{radius}' and distance '{distance}'.")
+			ex.add_note("Use a larger distance, so the dots don't overlap.")
+			raise ex
+
+		self._radius = radius
+
+	@readonly
+	def Radius(self) -> float:
+		"""
+		Read-only property to access the radius of the dots (:attr:`_radius`).
+
+		:returns: The radius, in the unit of the coordinates.
+		"""
+		return self._radius
+
+	def __eq__(self, other: Any) -> bool:
+		"""
+		Compare two fills for equality.
+
+		:param other:      Operand to compare against.
+		:returns:          ``True``, if both fills are of the same class and have the same colors, distance, radius and
+		                   angle.
+		:raises TypeError: If the second operand is not of type :class:`Fill`.
+		"""
+		return super().__eq__(other) and self._radius == other._radius
+
+	def __hash__(self) -> int:
+		"""
+		Returns a hash of the fill's class, colors, distance, radius and angle, so equal fills have the same hash.
+
+		:returns: The hash value.
+		"""
+		return hash((self.__class__, self._color, self._background, self._distance, self._radius, self._angle))
+
+	def __repr__(self) -> str:
+		"""
+		Returns the fill's string representation.
+
+		:returns: The string representation of the fill, its colors, the distance and radius of its dots, and its angle.
+		"""
+		background = "" if self._background is None else f"background={self._background!r}, "
+		return (
+			f"{self.__class__.__name__}({self._color!r}, {background}distance={self._distance}, radius={self._radius}, "
+			f"angle={self._angle})"
+		)
 
 
 @export
@@ -6660,6 +7033,8 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 	mirror-written: :meth:`FlipX` and :meth:`FlipY` mirror its position and keep the glyphs readable, and a group holding
 	a text can't be mirrored either.
 
+	The glyphs are filled with a color; a :class:`PatternFill` isn't accepted, as it makes them unreadable.
+
 	The text owns its position point, like a circle owns its center.
 	"""
 
@@ -6733,6 +7108,8 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		:raises TypeError:         If parameter 'rotation' is not of type :class:`float` or :class:`int`.
 		:raises TypeError:         If parameter 'stroke' is not of type :class:`Stroke`.
 		:raises TypeError:         If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:         If parameter 'fill' is of type :class:`PatternFill`. |br|
+		                           Use :class:`Fill` for a text.
 		:raises TypeError:         If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:         If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                           :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -6798,6 +7175,12 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		elif not isinstance(rotation, (int, float)):
 			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
+		if isinstance(fill, PatternFill):
+			ex = TypeError("Parameter 'fill' is a pattern.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+			ex.add_note("Use 'Fill' for a text.")
 			raise ex
 
 		if not copyPoints and position._parent is not None:
@@ -6985,6 +7368,35 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 			raise ex
 
 		self._rotation = rotation % 360
+
+	@property
+	def Fill(self) -> Nullable[Fill]:
+		"""
+		Property to access the style of the glyphs (:attr:`_fill`).
+
+		Assigning ``None`` makes the glyphs transparent.
+
+		:returns:          The fill, or ``None``, if the glyphs are transparent.
+		:raises TypeError: If an assigned value is not of type :class:`Fill`.
+		:raises TypeError: If an assigned value is of type :class:`PatternFill`. |br|
+		                   Use :class:`Fill` for a text.
+		"""
+		return self._fill
+
+	@Fill.setter
+	def Fill(self, fill: Nullable[Fill]) -> None:
+		if fill is not None:
+			if not isinstance(fill, Fill):
+				ex = TypeError("Parameter 'fill' is not of type 'Fill'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				raise ex
+			elif isinstance(fill, PatternFill):
+				ex = TypeError("Parameter 'fill' is a pattern.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				ex.add_note("Use 'Fill' for a text.")
+				raise ex
+
+		self._fill = fill
 
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[float]:

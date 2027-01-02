@@ -60,17 +60,19 @@ from pyTooling.Cartesian2D         import Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Port, Label
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, RGBAColor, Stroke, Fill, \
-                                          LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
-                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
-                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
-                                          AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
-                                          Polyline, Text
+                                          StyleMixin, PatternFill, HatchFill, CrossHatchFill, DotFill, LineSegment2D, \
+                                          ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
+                                          CubicBezierSegment2D, Polygon, Triangle, RightTriangle, IsoscelesTriangle, \
+                                          EquilateralTriangle, Trapezium, Parallelogram, Rectangle, Square, Rhombus, \
+                                          Kite, Circle, Ellipse, RegularPolygon, CorneredPolygon, CircularSector, \
+                                          CircularSegment, Annulus, AnnularSector, EllipticalSector, \
+                                          EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 if TYPE_CHECKING:
 	from matplotlib.artist           import Artist
+	from matplotlib.patches          import Patch
+	from matplotlib.path             import Path as MatplotlibPath
 	from matplotlib.transforms       import Affine2D
 
 
@@ -99,6 +101,9 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 	matplotlib's object API is used, so no global :mod:`~matplotlib.pyplot` state is touched and no display is needed.
 	Every element is drawn at its absolute coordinates: the coordinates of its frame are rotated and moved by an
 	:class:`~matplotlib.transforms.Affine2D` transform.
+
+	A pattern (:class:`~pyTooling.Cartesian2D.Drawing.PatternFill`) is drawn as lines or circles, which are cut off at the
+	area's border. matplotlib's own ``hatch`` isn't used, as it has no exact angle and distance.
 	"""
 
 	FORMATS: ClassVar[type[MatplotlibFormat]] = MatplotlibFormat  #: The file formats this renderer writes, by file suffix.
@@ -195,6 +200,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		                                Install the extra ``pyTooling[diagram]``.
 		:raises EmptyGroupError:        If the drawn area is the bounding box of a canvas or group without children.
 		:raises TypeError:              If the drawing holds an element, which isn't drawable.
+		:raises TypeError:              If the drawing holds an area with a pattern of an unknown class.
 		"""
 		if fileFormat is None:
 			raise ValueError("Parameter 'fileFormat' is None.")
@@ -227,7 +233,10 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			element = self._element
 			for child in element._children if isinstance(element, Canvas2D) else (element, ):
 				for artist in self._RenderElement(child):
+					clipPath, _ = artist.get_transformed_clip_path_and_affine()
 					axes.add_artist(artist)
+					if clipPath is not None:
+						artist.set_clip_path(clipPath, axes.transData)
 
 			buffer = BytesIO()
 			figure.savefig(buffer, format=fileFormat.value, dpi=self._dpi, facecolor=background)
@@ -264,7 +273,8 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		Compute the keyword arguments of a patch drawing an element's stroke and fill.
 
 		:param stroke: The element's stroke, or ``None`` for no outline.
-		:param fill:   The element's fill, or ``None`` for a transparent area.
+		:param fill:   The element's fill, or ``None`` for a transparent area. The area of a pattern is transparent, as
+		               :meth:`_RenderArea` draws the pattern.
 		:returns:      The keyword arguments ``edgecolor``, ``linewidth``, ``linestyle`` and ``facecolor``.
 		"""
 		if stroke is None:
@@ -276,8 +286,73 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 				"linestyle": "solid" if stroke._lineStyle is LineStyle.Solid else (0.0, self._DashPattern(stroke))
 			}
 
-		style["facecolor"] = "none" if fill is None else self._Color(fill._color)
+		style["facecolor"] = "none" if fill is None or isinstance(fill, PatternFill) else self._Color(fill._color)
 		return style
+
+	def _RenderArea(self, element: StyleMixin, patch: Patch) -> Iterator[Artist]:
+		"""
+		Render the area of an element, which can be filled by a pattern.
+
+		The artists of a pattern have the area's border as clip path, in absolute coordinates like the artists themselves.
+
+		:param element:    The element.
+		:param patch:      The patch drawing the element.
+		:returns:          The patch; before it for a pattern, a patch of the background and a patch of the lines or dots.
+		:raises TypeError: If the element is filled by a pattern of an unknown class.
+		"""
+		from matplotlib.patches    import PathPatch
+		from matplotlib.transforms import IdentityTransform
+
+		fill = element._fill
+		if isinstance(fill, PatternFill):
+			border = patch.get_patch_transform().transform_path(patch.get_path())
+			if fill._background is not None:
+				yield PathPatch(border, **self._Style(None, Fill(fill._background)))
+
+			if isinstance(fill, DotFill):
+				style = self._Style(None, Fill(fill._color))
+			elif isinstance(fill, HatchFill):
+				style = self._Style(Stroke(fill._lineWidth, fill._color), None)
+			else:
+				ex = TypeError(f"Pattern is not supported by '{self.__class__.__name__}'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				raise ex
+
+			marks = PathPatch(self._PatternPath(element, fill), capstyle="butt", snap=False, **style)
+			marks.set_clip_path(border, IdentityTransform())
+			yield marks
+
+		yield patch
+
+	def _PatternPath(self, element: StyleMixin, fill: Union[HatchFill, DotFill]) -> MatplotlibPath:
+		"""
+		Compute the matplotlib path of a pattern's lines or dots in the bounding box of an element.
+
+		:param element: The element.
+		:param fill:    The pattern.
+		:returns:       The path, in absolute coordinates.
+		"""
+		from matplotlib.path       import Path as MatplotlibPath
+		from matplotlib.transforms import Affine2D
+
+		angle, box, columns, rows = self._PatternGrid(element, fill)
+		if isinstance(fill, DotFill):
+			circle = MatplotlibPath.circle((0, 0), fill._radius)
+			path =   MatplotlibPath.make_compound_path(
+				*(circle.transformed(Affine2D().translate(x, y)) for x in columns for y in rows)
+			)
+		else:
+			vertices = []
+			for y in rows:
+				vertices.extend(((box._minX, y), (box._maxX, y)))
+
+			if isinstance(fill, CrossHatchFill):
+				for x in columns:
+					vertices.extend(((x, box._minY), (x, box._maxY)))
+
+			path = MatplotlibPath(vertices, [MatplotlibPath.MOVETO, MatplotlibPath.LINETO] * (len(vertices) // 2))
+
+		return path.transformed(Affine2D().rotate_deg(angle) + self._FrameTransform(element))
 
 	def _FrameTransform(self, element: Element2D) -> Affine2D:
 		"""
@@ -447,41 +522,44 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		Render a drawable polygon, trapezium, rectangle or square as a polygon patch.
 
 		:param polygon: The polygon.
-		:returns:       The element's patch.
+		:returns:       The element's patch, after the patches of its pattern.
 		"""
 		from matplotlib.patches import Polygon as PolygonPatch
 
-		yield PolygonPatch(
+		patch = PolygonPatch(
 			self._FrameTransform(polygon).transform([(point._x, point._y) for point in polygon._points]),
 			closed=True,
 			**self._Style(polygon._stroke, polygon._fill)
 		)
+		yield from self._RenderArea(polygon, patch)
 
 	def _RenderCorneredPolygon(self, polygon: CorneredPolygon) -> Iterator[Artist]:
 		"""
 		Render a drawable cornered polygon as a path patch of its outline.
 
 		:param polygon: The cornered polygon.
-		:returns:       The element's patch.
+		:returns:       The element's patch, after the patches of its pattern.
 		"""
 		outline = polygon.Outline
-		yield self._PathPatch(outline._segments, True, self._FrameTransform(polygon), polygon._stroke, polygon._fill)
+		patch =   self._PathPatch(outline._segments, True, self._FrameTransform(polygon), polygon._stroke, polygon._fill)
+		yield from self._RenderArea(polygon, patch)
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[Artist]:
 		"""
 		Render a drawable circle as a circle patch.
 
 		:param circle: The circle.
-		:returns:      The element's patch.
+		:returns:      The element's patch, after the patches of its pattern.
 		"""
 		from matplotlib.patches import Circle as CirclePatch
 
 		center = circle._center
-		yield CirclePatch(
+		patch = CirclePatch(
 			tuple(self._FrameTransform(circle).transform_point((center._x, center._y)).tolist()),
 			circle._radius,
 			**self._Style(circle._stroke, circle._fill)
 		)
+		yield from self._RenderArea(circle, patch)
 
 	def _RenderEllipse(self, ellipse: Ellipse) -> Iterator[Artist]:
 		"""
@@ -489,78 +567,82 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		rotation.
 
 		:param ellipse: The ellipse.
-		:returns:       The element's patch.
+		:returns:       The element's patch, after the patches of its pattern.
 		"""
 		from matplotlib.patches import Ellipse as EllipsePatch
 
 		center =    ellipse._center
 		direction = ellipse._axisDirection
-		yield EllipsePatch(
+		patch = EllipsePatch(
 			tuple(self._FrameTransform(ellipse).transform_point((center._x, center._y)).tolist()),
 			2 * ellipse._firstRadius,
 			2 * ellipse._secondRadius,
 			angle=degrees(atan2(direction._yOffset, direction._xOffset)) + self._AbsoluteRotation(ellipse),
 			**self._Style(ellipse._stroke, ellipse._fill)
 		)
+		yield from self._RenderArea(ellipse, patch)
 
 	def _RenderCircularSector(self, sector: CircularSector) -> Iterator[Artist]:
 		"""
 		Render a drawable circular sector as a wedge patch, its angles turned by its frame's rotation.
 
 		:param sector: The circular sector.
-		:returns:      The element's patch.
+		:returns:      The element's patch, after the patches of its pattern.
 		"""
 		from matplotlib.patches import Wedge
 
 		center =     sector._center
 		startAngle = sector._startAngle + self._AbsoluteRotation(sector)
-		yield Wedge(
+		patch = Wedge(
 			tuple(self._FrameTransform(sector).transform_point((center._x, center._y)).tolist()),
 			sector._radius,
 			startAngle,
 			startAngle + sector._sweepAngle,
 			**self._Style(sector._stroke, sector._fill)
 		)
+		yield from self._RenderArea(sector, patch)
 
 	def _RenderCircularSegment(self, segment: CircularSegment) -> Iterator[Artist]:
 		"""
 		Render a drawable circular segment as a path patch of its outline; matplotlib has no patch of a segment.
 
 		:param segment: The circular segment.
-		:returns:       The element's patch.
+		:returns:       The element's patch, after the patches of its pattern.
 		"""
 		outline = segment.Outline
-		yield self._PathPatch(outline._segments, True, self._FrameTransform(segment), segment._stroke, segment._fill)
+		patch =   self._PathPatch(outline._segments, True, self._FrameTransform(segment), segment._stroke, segment._fill)
+		yield from self._RenderArea(segment, patch)
 
 	def _RenderAnnulus(self, annulus: Annulus) -> Iterator[Artist]:
 		"""
 		Render a drawable annulus as an annulus patch, its outer radius and the ring's width.
 
 		:param annulus: The annulus.
-		:returns:       The element's patch.
+		:returns:       The element's patch, after the patches of its pattern.
 		"""
 		from matplotlib.patches import Annulus as AnnulusPatch
 
 		center = annulus._center
-		yield AnnulusPatch(
+		patch = AnnulusPatch(
 			tuple(self._FrameTransform(annulus).transform_point((center._x, center._y)).tolist()),
 			annulus._outerRadius,
 			annulus._outerRadius - annulus._innerRadius,
 			**self._Style(annulus._stroke, annulus._fill)
 		)
+		yield from self._RenderArea(annulus, patch)
 
 	def _RenderAnnularSector(self, sector: AnnularSector) -> Iterator[Artist]:
 		"""
 		Render a drawable annular sector as a wedge patch with a width, its angles turned by its frame's rotation.
 
 		:param sector: The annular sector.
-		:returns:      The element's patch.
+		:returns:      The element's patch, after the patches of its pattern.
 		"""
 		from matplotlib.patches import Wedge
 
 		center =     sector._center
 		startAngle = sector._startAngle + self._AbsoluteRotation(sector)
-		yield Wedge(
+		patch = Wedge(
 			tuple(self._FrameTransform(sector).transform_point((center._x, center._y)).tolist()),
 			sector._outerRadius,
 			startAngle,
@@ -568,35 +650,39 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			width=sector._outerRadius - sector._innerRadius,
 			**self._Style(sector._stroke, sector._fill)
 		)
+		yield from self._RenderArea(sector, patch)
 
 	def _RenderEllipticalSector(self, sector: EllipticalSector) -> Iterator[Artist]:
 		"""
 		Render a drawable elliptical sector as a path patch of its outline; matplotlib has no filled elliptical wedge.
 
 		:param sector: The elliptical sector.
-		:returns:      The element's patch.
+		:returns:      The element's patch, after the patches of its pattern.
 		"""
 		outline = sector.Outline
-		yield self._PathPatch(outline._segments, True, self._FrameTransform(sector), sector._stroke, sector._fill)
+		patch =   self._PathPatch(outline._segments, True, self._FrameTransform(sector), sector._stroke, sector._fill)
+		yield from self._RenderArea(sector, patch)
 
 	def _RenderEllipticalSegment(self, segment: EllipticalSegment) -> Iterator[Artist]:
 		"""
 		Render a drawable elliptical segment as a path patch of its outline; matplotlib has no patch of a segment.
 
 		:param segment: The elliptical segment.
-		:returns:       The element's patch.
+		:returns:       The element's patch, after the patches of its pattern.
 		"""
 		outline = segment.Outline
-		yield self._PathPatch(outline._segments, True, self._FrameTransform(segment), segment._stroke, segment._fill)
+		patch =   self._PathPatch(outline._segments, True, self._FrameTransform(segment), segment._stroke, segment._fill)
+		yield from self._RenderArea(segment, patch)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[Artist]:
 		"""
 		Render a drawable path or polyline as a path patch.
 
 		:param path: The path.
-		:returns:    The element's patch.
+		:returns:    The element's patch, after the patches of its pattern.
 		"""
-		yield self._PathPatch(path._segments, path._closed, self._FrameTransform(path), path._stroke, path._fill)
+		patch = self._PathPatch(path._segments, path._closed, self._FrameTransform(path), path._stroke, path._fill)
+		yield from self._RenderArea(path, patch)
 
 	def _RenderText(self, text: Text) -> Iterator[Artist]:
 		"""

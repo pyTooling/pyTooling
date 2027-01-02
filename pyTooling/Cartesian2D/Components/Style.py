@@ -45,7 +45,7 @@ from pyTooling.Decorators          import export, readonly
 from pyTooling.MetaClasses         import ExtendedType
 from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Cartesian2D         import ArcCorner, Corner
-from pyTooling.Cartesian2D.Drawing import CurrentColor, Fill, Font, RGBAColor, Stroke
+from pyTooling.Cartesian2D.Drawing import CurrentColor, Fill, Font, PatternFill, RGBAColor, Stroke
 
 
 _Font = Font
@@ -81,16 +81,23 @@ class TextStyle(metaclass=ExtendedType, slots=True):
 		                   box.
 		:raises TypeError: If parameter 'font' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
 		:raises TypeError: If parameter 'fill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError: If parameter 'fill' is of type :class:`~pyTooling.Cartesian2D.Drawing.PatternFill`.
 		"""
 		if font is not None and not isinstance(font, Font):
 			ex = TypeError("Parameter 'font' is not of type 'Font'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(font)}'.")
 			raise ex
 
-		if fill is not None and not isinstance(fill, Fill):
-			ex = TypeError("Parameter 'fill' is not of type 'Fill'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
-			raise ex
+		if fill is not None:
+			if not isinstance(fill, Fill):
+				ex = TypeError("Parameter 'fill' is not of type 'Fill'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				raise ex
+			elif isinstance(fill, PatternFill):
+				ex = TypeError("Parameter 'fill' is a pattern.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				ex.add_note("Use 'Fill' for a text.")
+				raise ex
 
 		self._font = font
 		self._fill = fill
@@ -185,8 +192,10 @@ class StructureStyle(metaclass=ExtendedType, slots=True):
 		:raises TypeError:  If parameter 'nameFont' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
 		:raises ValueError: If parameter 'textFill' is None.
 		:raises TypeError:  If parameter 'textFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError:  If parameter 'textFill' is of type :class:`~pyTooling.Cartesian2D.Drawing.PatternFill`.
 		:raises ValueError: If parameter 'mutedFill' is None.
 		:raises TypeError:  If parameter 'mutedFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError:  If parameter 'mutedFill' is of type :class:`~pyTooling.Cartesian2D.Drawing.PatternFill`.
 		:raises TypeError:  If parameter 'headerFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
 		:raises TypeError:  If parameter 'bodyFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
 		:raises TypeError:  If parameter 'outline' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
@@ -222,6 +231,11 @@ class StructureStyle(metaclass=ExtendedType, slots=True):
 			elif not isinstance(fill, Fill):
 				ex = TypeError(f"Parameter '{name}' is not of type 'Fill'.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				raise ex
+			elif isinstance(fill, PatternFill):
+				ex = TypeError(f"Parameter '{name}' is a pattern.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				ex.add_note("Use 'Fill' for a text.")
 				raise ex
 
 		for name, area in (
@@ -487,8 +501,10 @@ class DiagramStyle(metaclass=ExtendedType, slots=True):
 		:raises TypeError:          If parameter 'smallFont' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
 		:raises ValueError:         If parameter 'textFill' is None.
 		:raises TypeError:          If parameter 'textFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError:          If parameter 'textFill' is of type :class:`~pyTooling.Cartesian2D.Drawing.PatternFill`.
 		:raises ValueError:         If parameter 'mutedFill' is None.
 		:raises TypeError:          If parameter 'mutedFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises TypeError:          If parameter 'mutedFill' is of type :class:`~pyTooling.Cartesian2D.Drawing.PatternFill`.
 		:raises TypeError:          If parameter 'axisLine' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
 		:raises TypeError:          If parameter 'gridLine' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
 		:raises TypeError:          If parameter 'stripeFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
@@ -528,6 +544,11 @@ class DiagramStyle(metaclass=ExtendedType, slots=True):
 			elif not isinstance(fill, Fill):
 				ex = TypeError(f"Parameter '{name}' is not of type 'Fill'.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				raise ex
+			elif isinstance(fill, PatternFill):
+				ex = TypeError(f"Parameter '{name}' is a pattern.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				ex.add_note("Use 'Fill' for a text.")
 				raise ex
 
 		for name, stroke in (

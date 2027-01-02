@@ -42,6 +42,7 @@ format.
 """
 from __future__                    import annotations
 
+from math                          import floor
 from pathlib                       import Path
 from typing                        import ClassVar, Generic, Iterator, TypeVar, Union
 
@@ -52,11 +53,11 @@ from pyTooling.Warning             import Warning
 from pyTooling.Cartesian2D         import Offset2D, BoundingBox2D, Element2D, Cartesian2DError, toSineAndCosine
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortsMixin, Label, LabelsMixin
-from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineMarkersMixin, LineSegment2D, \
-                                          ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
-                                          CubicBezierSegment2D, \
-                                          Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
-                                          Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
+from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, PatternFill, LineMarkersMixin, \
+                                          LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
+                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
+                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
+                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
                                           RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
                                           AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
                                           Polyline, Text
@@ -135,6 +136,10 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 	a shape's ports are drawn after the shape, the markers of a group's ports inside the group after its
 	children, by :meth:`_RenderMarker`. The labels of a shape are drawn after the shape and its markers, the labels of a
 	group inside the group after its markers, by :meth:`_RenderLabel`.
+
+	A pattern (:class:`~pyTooling.Cartesian2D.Drawing.PatternFill`) is fixed to the origin of the drawing.
+	:meth:`_PatternFrame` computes where it is in the frame of an area, and :meth:`_PatternGrid` the lines or dots
+	crossing the area. A pattern of an unknown class raises :exc:`TypeError`.
 	"""
 
 	FORMATS: ClassVar[type[StringEnum]]  #: The file formats this renderer writes, an enumeration of their file suffixes.
@@ -487,6 +492,64 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		pattern = self.DASH_PATTERN if stroke._lineStyle is LineStyle.Dashed else self.DOT_PATTERN
 		width =   stroke._width
 		return (pattern[0] * width, pattern[1] * width)
+
+	@staticmethod
+	def _PatternFrame(fill: PatternFill, offset: Offset2D, rotation: float) -> tuple[float, float, float]:
+		"""
+		Compute the angle and the origin of a pattern in a frame.
+
+		The pattern is a grid of square cells fixed to the origin of the drawing. So another cell's corner near the frame's
+		origin can be the origin of the grid too.
+
+		:param fill:     The pattern.
+		:param offset:   Offset of the frame relative to the origin of the drawing.
+		:param rotation: Angle of the frame in degrees, counterclockwise with the y-axis up.
+		:returns:        A 3-tuple consisting of:
+
+		                 * The angle of the grid in the frame, in degrees.
+		                 * The x-coordinate of a cell's corner on the grid's axes, from 0 to less than the distance.
+		                 * The y-coordinate of a cell's corner on the grid's axes, from 0 to less than the distance.
+		"""
+		angle = (fill._angle - rotation) % fill._SYMMETRY
+		sine, cosine = toSineAndCosine(angle + rotation)
+		return (
+			angle,
+			(-offset._xOffset * cosine - offset._yOffset * sine) % fill._distance,
+			(offset._xOffset * sine - offset._yOffset * cosine) % fill._distance
+		)
+
+	def _PatternGrid(
+		self,
+		element: Element2D,
+		fill:    PatternFill
+	) -> tuple[float, BoundingBox2D[float], tuple[float, ...], tuple[float, ...]]:
+		"""
+		Compute the lines or dots of a pattern, which cross the bounding box of an area.
+
+		The line or dot of a cell is in the middle of the cell. All coordinates are on the grid's axes: the axes of the
+		area's frame rotated by the returned angle.
+
+		:param element: The element with the area.
+		:param fill:    The pattern.
+		:returns:       A 4-tuple consisting of:
+
+		                * The angle of the grid in the element's frame, in degrees.
+		                * The bounding box of the area on the grid's axes.
+		                * The x-coordinates of the columns of cells.
+		                * The y-coordinates of the rows of cells.
+		"""
+		angle, x, y = self._PatternFrame(fill, self._AbsoluteOffset(element), self._AbsoluteRotation(element))
+		sine, cosine = toSineAndCosine(angle)
+		box =      element._RotatedBoundingBox(-sine, cosine)
+		distance = fill._distance
+		columns =  range(floor((box._minX - x) / distance), floor((box._maxX - x) / distance) + 1)
+		rows =     range(floor((box._minY - y) / distance), floor((box._maxY - y) / distance) + 1)
+		return (
+			angle,
+			box,
+			tuple(x + (column + 0.5) * distance for column in columns),
+			tuple(y + (row + 0.5) * distance for row in rows)
+		)
 
 	@staticmethod
 	def _FormatNumber(value: float) -> str:

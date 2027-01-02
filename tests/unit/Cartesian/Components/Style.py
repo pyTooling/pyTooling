@@ -32,7 +32,7 @@
 Unit tests for :mod:`pyTooling.Cartesian2D.Components.Style`.
 """
 from pyTooling.Cartesian2D                  import ChamferCorner
-from pyTooling.Cartesian2D.Drawing          import CurrentColor, Fill, Font, FontStyle, RGBAColor, Stroke
+from pyTooling.Cartesian2D.Drawing          import CurrentColor, Fill, Font, FontStyle, HatchFill, RGBAColor, Stroke
 from pyTooling.Cartesian2D.Components.Style import DiagramStyle, StructureStyle, TextStyle
 from pyTooling.Testing                      import Testcase
 
@@ -70,6 +70,20 @@ class TextStyles(Testcase):
 					_ = TextStyle(**{name: "red"})
 
 				self.assertEqual(message, str(context.exception))
+
+	def test_Pattern(self) -> None:
+		"""A pattern fills areas, but no texts."""
+		pattern = HatchFill(RGBAColor(0, 0, 0))
+		for name in ("fill", ):
+			with self.subTest(name=name):
+				with self.assertRaises(TypeError) as context:
+					_ = TextStyle(**{name: pattern})
+
+				self.assertEqual(f"Parameter '{name}' is a pattern.", str(context.exception))
+				self.assertListEqual(
+					["Got type 'pyTooling.Cartesian2D.Drawing.HatchFill'.", "Use 'Fill' for a text."],
+					context.exception.__notes__
+				)
 
 
 class StructureStyles(Testcase):
@@ -166,6 +180,24 @@ class StructureStyles(Testcase):
 
 				self.assertEqual(message, str(context.exception))
 
+	def test_Pattern(self) -> None:
+		"""A pattern fills areas, but no texts."""
+		pattern = HatchFill(RGBAColor(0, 0, 0))
+		for name in ("textFill", "mutedFill"):
+			with self.subTest(name=name):
+				with self.assertRaises(TypeError) as context:
+					_ = StructureStyle(**{name: pattern})
+
+				self.assertEqual(f"Parameter '{name}' is a pattern.", str(context.exception))
+				self.assertListEqual(
+					["Got type 'pyTooling.Cartesian2D.Drawing.HatchFill'.", "Use 'Fill' for a text."],
+					context.exception.__notes__
+				)
+
+		style = StructureStyle(headerFill=pattern, bodyFill=pattern)
+		self.assertIs(pattern, style.HeaderFill)
+		self.assertIs(pattern, style.BodyFill)
+
 
 class DiagramStyles(Testcase):
 	def test_Defaults(self) -> None:
@@ -249,3 +281,19 @@ class DiagramStyles(Testcase):
 					_ = DiagramStyle(**{name: -1})
 
 				self.assertEqual(f"Parameter '{name}' is negative.", str(context.exception))
+
+	def test_Pattern(self) -> None:
+		"""A pattern fills areas, but no texts."""
+		pattern = HatchFill(RGBAColor(0, 0, 0))
+		for name in ("textFill", "mutedFill"):
+			with self.subTest(name=name):
+				with self.assertRaises(TypeError) as context:
+					_ = DiagramStyle(**{name: pattern})
+
+				self.assertEqual(f"Parameter '{name}' is a pattern.", str(context.exception))
+				self.assertListEqual(
+					["Got type 'pyTooling.Cartesian2D.Drawing.HatchFill'.", "Use 'Fill' for a text."],
+					context.exception.__notes__
+				)
+
+		self.assertIs(pattern, DiagramStyle(stripeFill=pattern).StripeFill)

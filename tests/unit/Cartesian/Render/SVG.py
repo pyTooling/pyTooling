@@ -31,7 +31,9 @@
 """
 Unit tests for :mod:`pyTooling.Cartesian2D.Render.SVG`.
 """
+from math                             import cos, radians, sin
 from pathlib                          import Path
+from re                               import findall
 from tempfile                         import TemporaryDirectory
 from xml.etree.ElementTree            import Element, fromstring
 
@@ -44,10 +46,11 @@ from pyTooling.Cartesian2D            import Angle, Point2D, Offset2D, Size2D, V
                                              CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups     import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
-                                             CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
-                                             EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                             Polygon, RightTriangle, Rectangle, Kite, RegularPolygon, CorneredPolygon, \
-                                             Circle, Ellipse, CircularSector, CircularSegment, Annulus, AnnularSector, \
+                                             CurrentColor, Stroke, Fill, PatternFill, HatchFill, CrossHatchFill, \
+                                             DotFill, Font, LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
+                                             QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, RightTriangle, \
+                                             Rectangle, Kite, RegularPolygon, CorneredPolygon, Circle, Ellipse, \
+                                             CircularSector, CircularSegment, Annulus, AnnularSector, \
                                              EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, \
                                              Text, ShapeMarker
 from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
@@ -863,6 +866,198 @@ class Styles(Testcase):
 		circle = _Child(Circle(Point2D(0, 0), 1, fill=Fill(CurrentColor())))
 
 		self.assertEqual("currentColor", circle.get("fill"))
+
+
+class WaveFill(PatternFill):
+	"""A pattern no renderer knows."""
+
+
+class Patterns(Testcase):
+	def _Patterns(self, *children: object, direction: YAxisDirection = YAxisDirection.Down, **options: object) -> list:
+		canvas = Canvas2D(direction, Size2D(100, 50), children)
+		return fromstring(SVGRenderer(canvas, **options).Render()).findall(f"{NS}defs/{NS}pattern")
+
+	def _Absolute(self, x: float, y: float, *transforms: str) -> tuple[float, float]:
+		"""Apply the transforms of nested SVG elements, the innermost first."""
+		for transform in transforms:
+			for name, arguments in reversed(findall(r"(\w+)\(([^)]+)\)", transform)):
+				numbers = [float(number) for number in arguments.split(",")]
+				if name == "translate":
+					x += numbers[0]
+					y += numbers[1]
+				else:
+					angle =    radians(numbers[0])
+					rotatedX = x * cos(angle) - y * sin(angle)
+					y =        x * sin(angle) + y * cos(angle)
+					x =        rotatedX
+
+		return x, y
+
+	def test_HatchFill(self) -> None:
+		circle = Circle(Point2D(0, 0), 1, stroke=BLACK, fill=HatchFill(RGBAColor(0, 0, 255)))
+		root =   _Render(circle)
+
+		self.assertListEqual([f"{NS}defs", f"{NS}circle"], [element.tag for element in root])
+		self.assertEqual("url(#hatch-45-4-1-0000ff)", root[1].get("fill"))
+		self.assertIsNone(root[1].get("fill-opacity"))
+		self.assertEqual("#000000", root[1].get("stroke"))
+
+		pattern = root[0][0]
+		self.assertDictEqual({
+			"id":               "hatch-45-4-1-0000ff",
+			"width":            "4",
+			"height":           "4",
+			"patternUnits":     "userSpaceOnUse",
+			"patternTransform": "rotate(45)"
+		}, pattern.attrib)
+		self.assertEqual(1, len(pattern))
+		self.assertEqual(f"{NS}path", pattern[0].tag)
+		self.assertDictEqual({"d": "M 0,2 H 4", "stroke": "#0000ff", "stroke-width": "1"}, pattern[0].attrib)
+
+	def test_HatchFill_Background(self) -> None:
+		fill =    HatchFill(
+			CurrentColor(), background=RGBAColor(255, 255, 0, 0.5), distance=3, lineWidth=0.5, angle=0
+		)
+		pattern = self._Patterns(Circle(Point2D(0, 0), 1, fill=fill))[0]
+
+		self.assertEqual("hatch-0-3-0_5-currentColor-on-ffff00_0_5", pattern.get("id"))
+		self.assertIsNone(pattern.get("patternTransform"))
+		self.assertListEqual([f"{NS}rect", f"{NS}path"], [element.tag for element in pattern])
+		self.assertDictEqual(
+			{"width": "3", "height": "3", "fill": "#ffff00", "fill-opacity": "0.5"}, pattern[0].attrib
+		)
+		self.assertDictEqual({"d": "M 0,1.5 H 3", "stroke": "currentColor", "stroke-width": "0.5"}, pattern[1].attrib)
+
+	def test_CrossHatchFill(self) -> None:
+		"""Both lines are one path, so a translucent color isn't darker at the crossings."""
+		pattern = self._Patterns(Circle(Point2D(0, 0), 1, fill=CrossHatchFill(RGBAColor(0, 0, 255, 0.5))))[0]
+
+		self.assertEqual("crosshatch-45-4-1-0000ff_0_5", pattern.get("id"))
+		self.assertEqual(1, len(pattern))
+		self.assertDictEqual(
+			{"d": "M 0,2 H 4 M 2,0 V 4", "stroke": "#0000ff", "stroke-opacity": "0.5", "stroke-width": "1"},
+			pattern[0].attrib
+		)
+
+	def test_DotFill(self) -> None:
+		pattern = self._Patterns(Circle(Point2D(0, 0), 1, fill=DotFill(RGBAColor(0, 0, 255), radius=0.75)))[0]
+
+		self.assertEqual("dots-45-4-0_75-0000ff", pattern.get("id"))
+		self.assertEqual(1, len(pattern))
+		self.assertEqual(f"{NS}circle", pattern[0].tag)
+		self.assertDictEqual({"cx": "2", "cy": "2", "r": "0.75", "fill": "#0000ff"}, pattern[0].attrib)
+
+	def test_Up(self) -> None:
+		"""The angle is counterclockwise with the y-axis up."""
+		pattern = self._Patterns(
+			Circle(Point2D(0, 0), 1, fill=HatchFill(RGBAColor(0, 0, 255), angle=30)), direction=YAxisDirection.Up
+		)[0]
+
+		self.assertEqual("rotate(-30)", pattern.get("patternTransform"))
+
+	def test_NoPattern(self) -> None:
+		self.assertIsNone(_Render(Circle(Point2D(0, 0), 1, fill=Fill(RGBAColor(0, 0, 255)))).find(f"{NS}defs"))
+
+	def test_Title(self) -> None:
+		"""The title stays the first child of the image."""
+		canvas = Canvas2D(size=Size2D(1, 1), children=(Circle(Point2D(0, 0), 1, fill=HatchFill(RGBAColor(0, 0, 0))), ))
+		root =   fromstring(SVGRenderer(canvas, title="Example").Render())
+
+		self.assertListEqual([f"{NS}title", f"{NS}defs", f"{NS}circle"], [element.tag for element in root])
+
+	def test_Equal(self) -> None:
+		"""Equal patterns are written once, in the order of their first use."""
+		root = _Render(
+			Circle(Point2D(0, 0), 1, fill=HatchFill(RGBAColor(0, 0, 0))),
+			Circle(Point2D(9, 0), 1, fill=DotFill(RGBAColor(0, 0, 0))),
+			Circle(Point2D(0, 9), 1, fill=HatchFill(RGBAColor(0, 0, 0), angle=225)),
+			Group2D(None, (Circle(Point2D(9, 9), 1, fill=HatchFill(RGBAColor(0, 0, 0))), ))
+		)
+
+		self.assertListEqual(
+			["hatch-45-4-1-000000", "dots-45-4-1-000000"], [pattern.get("id") for pattern in root.find(f"{NS}defs")]
+		)
+		self.assertListEqual(
+			[
+				"url(#hatch-45-4-1-000000)",
+				"url(#dots-45-4-1-000000)",
+				"url(#hatch-45-4-1-000000)",
+				"url(#hatch-45-4-1-000000)"
+			],
+			[circle.get("fill") for circle in (*root.findall(f"{NS}circle"), *root.findall(f"{NS}g/{NS}circle"))]
+		)
+
+	def test_RenderTwice(self) -> None:
+		canvas =   Canvas2D(size=Size2D(1, 1), children=(Circle(Point2D(0, 0), 1, fill=HatchFill(RGBAColor(0, 0, 0))), ))
+		renderer = SVGRenderer(canvas)
+		first =    renderer.Render()
+
+		self.assertEqual(first, renderer.Render())
+
+		canvas.Children[0].Fill = None
+		self.assertNotIn("<defs>", renderer.Render())
+
+	def test_IdentifierPrefix(self) -> None:
+		circle = Circle(Point2D(0, 0), 1, fill=HatchFill(RGBAColor(0, 0, 0)))
+		canvas = Canvas2D(YAxisDirection.Down, Size2D(1, 1), (circle, ))
+		root =   fromstring(SVGRenderer(canvas, identifierPrefix="chart1-").Render())
+
+		self.assertEqual("chart1-hatch-45-4-1-000000", root[0][0].get("id"))
+		self.assertEqual("url(#chart1-hatch-45-4-1-000000)", root[1].get("fill"))
+
+	def test_DuplicateIdentifier(self) -> None:
+		circle = Circle(Point2D(0, 0), 1, fill=HatchFill(RGBAColor(0, 0, 0)))
+		with self.assertRaises(DuplicateIdentifierError) as context:
+			_ = _Render(Group2D(None, (circle, ), identifier="hatch-45-4-1-000000"))
+
+		self.assertEqual("A group and a pattern of the drawing have the same identifier.", str(context.exception))
+		self.assertListEqual(["Got identifier 'hatch-45-4-1-000000'."], context.exception.__notes__)
+
+	def test_Frame(self) -> None:
+		"""A pattern is fixed to the origin of the drawing: the offset and the rotation of the groups are taken back."""
+		for direction in YAxisDirection:
+			for fill, points in (
+				(HatchFill(RGBAColor(0, 0, 0), distance=7, angle=20),      ((0, 3.5), (7, 3.5))),
+				(CrossHatchFill(RGBAColor(0, 0, 0), distance=7, angle=20), ((3.5, 3.5), ))
+			):
+				with self.subTest(direction=direction, fill=fill):
+					inner =   Group2D(Offset2D(5, -3), (Circle(Point2D(0, 0), 9, fill=fill), ), rotation=40)
+					root =    _Render(Group2D(Offset2D(13, 11), (inner, ), rotation=65), direction=direction)
+					pattern = root.find(f"{NS}defs/{NS}pattern").get("patternTransform")
+					outer =   root.find(f"{NS}g")
+					sign =    1 if direction is YAxisDirection.Down else -1
+					for point in points:
+						x, y = self._Absolute(*point, pattern, outer[0].get("transform"), outer.get("transform"))
+
+						self.assertAlmostEqual(3.5, (sign * y * cos(radians(20)) - x * sin(radians(20))) % 7, 2)
+						if isinstance(fill, CrossHatchFill):
+							self.assertAlmostEqual(3.5, (x * cos(radians(20)) + sign * y * sin(radians(20))) % 7, 2)
+
+	def test_Ellipse(self) -> None:
+		"""An ellipse is rotated by its own transform, which is taken back too."""
+		for direction in YAxisDirection:
+			with self.subTest(direction=direction):
+				ellipse = Ellipse(
+					Point2D(30, 20), 9, 4, direction=Vector2D(3, 1), fill=HatchFill(RGBAColor(0, 0, 0), distance=7, angle=20)
+				)
+				root =    _Render(ellipse, direction=direction)
+				pattern = root[0][0].get("patternTransform")
+				angle, centerX, centerY = findall(r"[-.\d]+", root[1].get("transform"))
+				sign =    1 if direction is YAxisDirection.Down else -1
+				for point in ((0, 3.5), (7, 3.5)):
+					x, y = self._Absolute(
+						*point, pattern, f"translate({-float(centerX)},{-float(centerY)})", f"rotate({angle})",
+						f"translate({centerX},{centerY})"
+					)
+
+					self.assertAlmostEqual(3.5, (sign * y * cos(radians(20)) - x * sin(radians(20))) % 7, 2)
+
+	def test_Unsupported(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Render(Circle(Point2D(0, 0), 1, fill=WaveFill(RGBAColor(0, 0, 0))))
+
+		self.assertEqual("Pattern is not supported by 'SVGRenderer'.", str(context.exception))
+		self.assertEqual(1, len(context.exception.__notes__))
 
 
 class Rotation(Testcase):
