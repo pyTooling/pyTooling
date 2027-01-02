@@ -324,3 +324,81 @@ boxes has no outline.
      canvas.AddChild(placement.Vertex.Value.Draw(
        Offset2D(area.MinX - corner.MinX + margin, area.MinY - corner.MinY + margin)
      ))
+
+
+.. _STRUCT/Cartesian2D/Components/Diagram:
+
+Diagram
+*******
+
+The module :mod:`pyTooling.Cartesian2D.Components.Diagram` has the parts of a diagram, which are the same for many
+charts. The fonts, colors, lines and distances of a diagram are a
+:class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
+
+
+.. _STRUCT/Cartesian2D/Components/TimeAxis:
+
+Time Axis
+=========
+
+A :class:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis` has a range of times in seconds and a length.
+:meth:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis.Position` converts a time into a coordinate. The axis is drawn
+above the plot area, below it, or on both sides: ``side=AxisSide.Top | AxisSide.Bottom``.
+
+:meth:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis.ComputeTicks` chooses the ticks:
+
+* A **primary** tick has a label and a grid line. The smallest round distance is taken, at which the labels don't
+  overlap, but at least 30 points. The width of a label is an estimate, as for each
+  :ref:`text <STRUCT/Cartesian2D/Text>`.
+* A **secondary** tick between two primary ones is shorter, and has no label and no grid line. There are secondary ticks
+  only, if the style gives them a length, like ``DiagramStyle(secondaryTickLength=2)``. They are left out, if they are
+  closer than 4 points.
+
+The lengths of both kinds belong to the :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 35 35
+
+   * - Unit
+     - Distances of primary ticks
+     - Distances of secondary ticks
+   * - parts of a second
+     - 0.5, 0.2, 0.1 seconds, and so on
+     - 0.1, 0.05, 0.02 seconds, and so on
+   * - seconds
+     - 1, 2, 5, 10, 15, 30 seconds
+     - 0.2, 0.5, 1, 2, 5, 10 seconds
+   * - minutes
+     - 1, 2, 5, 10, 15, 30 minutes
+     - 10, 30 seconds, 1, 2, 5, 10 minutes
+   * - hours
+     - 1, 2, 4, 6, 12 hours
+     - 10, 30 minutes, 1, 1, 2 hours
+   * - days
+     - 1, 2, 5, 10, 20, 50 days, and so on
+     - 6, 12 hours, 1, 2, 5, 10 days, and so on
+
+A label is written as ``m:ss``, with decimals for parts of a second. If the axis reaches one hour, each label is written
+as ``h:mm:ss``. The unit is drawn behind the title, like *runtime in m:ss*.
+
+With a :class:`~pyTooling.Cartesian2D.Components.Diagram.TimeUnit`, the labels are plain numbers in this unit. The
+distances are round in it: 1, 2, 5, 10, 20 and so on, with secondary ticks every 0.2, 0.5, 1, 2, 5 and so on. The title
+is drawn as *runtime in min*. The values of the ticks are still in seconds.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D.Components.Diagram import TimeAxis, TimeUnit
+   from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
+
+   style = DiagramStyle(secondaryTickLength=2)
+
+   axis = TimeAxis(0, 420, 150, title="runtime")
+   print(axis.Position(105))                                            # 37.5
+   print(axis.Unit)                                                     # m:ss
+   print([t.Label for t in axis.ComputeTicks(style) if t.IsPrimary])    # ['0:00', '2:00', '4:00', '6:00']
+
+   axis = TimeAxis(0, 420, 150, title="runtime", unit=TimeUnit.Seconds)
+   print(axis.Unit)                                                     # s
+   print([t.Label for t in axis.ComputeTicks(style) if t.IsPrimary])    # ['0', '100', '200', '300', '400']
+   print([t.Value for t in axis.ComputeTicks(style)][:4])               # [0.0, 20.0, 40.0, 60.0]
