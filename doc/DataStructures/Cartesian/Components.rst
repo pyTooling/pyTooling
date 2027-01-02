@@ -479,6 +479,50 @@ the ones of an axis. In the example, the ticks at the top have grid lines, and t
    canvas.AddChild(box.Draw())
 
 
+.. _STRUCT/Cartesian2D/Components/DiagramLegend:
+
+Legend
+======
+
+The legend is any :class:`~pyTooling.Cartesian2D.Components.Component`, like a
+:class:`~pyTooling.Cartesian2D.Components.Structure.StructureBox`. Parameter ``legendPosition`` is a
+:class:`~pyTooling.Cartesian2D.Components.Diagram.LegendPosition`: by default, the legend is below the diagram. With
+``LegendPosition.UpperRight``, ``UpperLeft``, ``LowerLeft`` or ``LowerRight``, it's in a corner of the plot area.
+
+A plot creates a row per series by :meth:`~pyTooling.Cartesian2D.Components.Plot.Plot.CreateLegendRows`: a sample of its
+style, and its name. The rows of several plots can be in one legend.
+
+.. pytooling:canvas::
+   :caption: A legend in the upper right corner of the plot area. The number axis is longer than needed for the bars.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Diagram   import AxisSide, Category, CategoryAxis, DiagramBox, \
+                                                          LegendPosition, NumberAxis
+   from pyTooling.Cartesian2D.Components.Plot      import BarPlot, BarSeries
+   from pyTooling.Cartesian2D.Components.Structure import Compartment, StructureBox
+   from pyTooling.Cartesian2D.Components.Style     import StructureStyle
+
+   names =    (Category(name, categoryID=name) for name in ("Linux", "Windows", "macOS"))
+   platform = CategoryAxis(90, names, side=AxisSide.Bottom)
+   memory =   NumberAxis(0, 2000, 130, title="memory", unit="MiB")
+
+   plot = BarPlot(platform, memory)
+   BarSeries("v1.0", {"Linux": 812, "Windows": 1540, "macOS": 977}, Fill(RGBAColor(0, 114, 178)), parent=plot)
+   BarSeries("v1.1", {"Linux": 765, "Windows": 1310, "macOS": 980}, Fill(RGBAColor(230, 159, 0)), parent=plot)
+
+   style =  StructureStyle(Font("sans-serif", 8, characterWidth=0.55), headerFill=None, separator=None)
+   legend = StructureBox("Release", compartments=(Compartment(rows=plot.CreateLegendRows()), ), style=style)
+   box =    DiagramBox((platform, memory), plots=(plot, ), legend=legend, legendPosition=LegendPosition.UpperRight)
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+In a corner, the legend is in front of the data. The grid lines end at it, so its texts are readable without a filled
+background. If it covers shapes, a :class:`~pyTooling.Cartesian2D.Components.Diagram.LegendOverlapWarning` is reported
+to a :class:`~pyTooling.Warning.WarningCollector`, and the legend is drawn nevertheless. Another corner, or a longer
+axis makes room for it.
+
+
 .. _STRUCT/Cartesian2D/Components/DiagramCrossing:
 
 Negative Values

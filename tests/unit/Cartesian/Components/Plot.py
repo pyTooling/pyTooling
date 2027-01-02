@@ -31,24 +31,25 @@
 """
 Unit tests for :mod:`pyTooling.Cartesian2D.Components.Plot`.
 """
-from typing                                   import Any, Iterable, Optional as Nullable
+from typing                                     import Any, Iterable, Optional as Nullable
 
-from pyTooling.Cartesian2D                    import AlreadyOwnedError, Point2D
-from pyTooling.Cartesian2D.Drawing            import Circle, CircleMarker, CurrentColor, Fill, Font, HatchFill, \
-                                                     Polyline, RGBAColor, Rectangle, Stroke, Text, TextAlignment, \
-                                                     VerticalAnchor
-from pyTooling.Cartesian2D.Groups             import Canvas2D, Group2D, YAxisDirection
-from pyTooling.Cartesian2D.Render.SVG         import SVGRenderer
-from pyTooling.Cartesian2D.Components.Diagram import AxisSide, Category, CategoryAxis, CategoryNotFoundError, \
-                                                     DiagramBox, NotInSameDiagramError, NumberAxis, OutOfRangeError, \
-                                                     PlotElement
-from pyTooling.Cartesian2D.Components.Plot    import Bar, BarArrangement, BarPlot, BarSeries, DuplicateBarError, \
-                                                     LinePlot, LineSeries, Plot, Series, TruncatedBarsWarning, \
-                                                     ValueOmittedWarning
-from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
-from pyTooling.MetaClasses                    import AbstractClassError
-from pyTooling.Testing                        import Testcase
-from pyTooling.Warning                        import WarningCollector
+from pyTooling.Cartesian2D                      import AlreadyOwnedError, Point2D
+from pyTooling.Cartesian2D.Drawing              import Circle, CircleMarker, CurrentColor, Fill, Font, HatchFill, \
+                                                       Polyline, RGBAColor, Rectangle, Stroke, Text, TextAlignment, \
+                                                       VerticalAnchor
+from pyTooling.Cartesian2D.Groups               import Canvas2D, Group2D, YAxisDirection
+from pyTooling.Cartesian2D.Render.SVG           import SVGRenderer
+from pyTooling.Cartesian2D.Components.Diagram   import AxisSide, Category, CategoryAxis, CategoryNotFoundError, \
+                                                       DiagramBox, LegendPosition, NotInSameDiagramError, NumberAxis, \
+                                                       OutOfRangeError, PlotElement
+from pyTooling.Cartesian2D.Components.Plot      import Bar, BarArrangement, BarPlot, BarSeries, DuplicateBarError, \
+                                                       LinePlot, LineSeries, Plot, Series, TruncatedBarsWarning, \
+                                                       ValueOmittedWarning
+from pyTooling.Cartesian2D.Components.Structure import Compartment, StructureBox
+from pyTooling.Cartesian2D.Components.Style     import DiagramStyle
+from pyTooling.MetaClasses                      import AbstractClassError
+from pyTooling.Testing                          import Testcase
+from pyTooling.Warning                          import WarningCollector
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -851,3 +852,77 @@ class LineDrawings(Testcase):
 		drawing = self._Draw(LineSeries("v1", {0: 1, 2: 5}, LINE), valueFormat=lambda value: "")
 
 		self.assertEqual(1, len(drawing.Children))
+
+
+class LegendRows(PlotTestcase):
+	"""A sample is 14 wide and as high as the font, which is 10."""
+
+	def test_Bars(self) -> None:
+		plot = BarPlot(*self._Axes())
+		BarSeries("v1", {}, BLUE, parent=plot)
+		BarSeries("v2", {}, GREEN, parent=plot)
+		first, second = plot.CreateLegendRows(style=STYLE)
+
+		self.assertEqual(("v1", "v2"), (first.Cells[1].Text, second.Cells[1].Text))
+		for row, fill in ((first, BLUE), (second, GREEN)):
+			sample = row.Cells[0].Element
+			self.assertIsInstance(sample, Rectangle)
+			self.assertEqual((0, 0, 14, 10), sample.BoundingBox.ToTuple())
+			self.assertIs(fill, sample.Fill)
+
+	def test_Lines(self) -> None:
+		"""A sample of a line has the dot in its middle."""
+		axes =    (NumberAxis(0, 4, 200, side=AxisSide.Bottom), NumberAxis(0, 10, 100))
+		plot =    LinePlot(*axes, (LineSeries("v1", {}, LINE), LineSeries("v2", {}, LINE, CircleMarker(6))))
+		samples = [row.Cells[0].Element.Children for row in plot.CreateLegendRows(style=STYLE)]
+
+		self.assertEqual([1, 2], [len(sample) for sample in samples])
+		for sample in samples:
+			self.assertEqual(((0, 5), (14, 5)), (sample[0].Start.ToTuple(), sample[0].End.ToTuple()))
+			self.assertIs(LINE, sample[0].Stroke)
+
+		self.assertEqual((7, 5), samples[1][1].Center.ToTuple())
+
+	def test_Legend(self) -> None:
+		"""The rows of several plots are in one legend."""
+		keyAxis, valueAxis = self._Axes()
+		bars =   BarPlot(keyAxis, valueAxis, (BarSeries("bars", {}, BLUE), ))
+		lines =  LinePlot(keyAxis, valueAxis, (LineSeries("line", {}, LINE), ))
+		rows =   (*bars.CreateLegendRows(), *lines.CreateLegendRows())
+		legend = StructureBox("Legend", compartments=(Compartment(rows=rows), ))
+		image =  SVGRenderer(DiagramBox((keyAxis, valueAxis), legend=legend).Draw()).Render()
+
+		self.assertIn(">bars</text>", image)
+		self.assertIn(">line</text>", image)
+
+	def test_Style(self) -> None:
+		"""By default, it's the style of the diagram, or the default style."""
+		axes = self._Axes()
+		plot = BarPlot(*axes, (BarSeries("v1", {}, BLUE), ))
+		row, = plot.CreateLegendRows()
+		self.assertEqual(DiagramStyle().SmallFont.Size, row.Cells[0].Element.BoundingBox.MaxY)
+
+		_ =    DiagramBox(axes, plots=(plot, ), style=STYLE)
+		row, = plot.CreateLegendRows()
+		self.assertEqual(10, row.Cells[0].Element.BoundingBox.MaxY)
+
+		with self.assertRaises(TypeError) as context:
+			_ = plot.CreateLegendRows(style="bold")
+
+		self.assertEqual("Parameter 'style' is not of type 'DiagramStyle'.", str(context.exception))
+
+	def test_Covered(self) -> None:
+		"""A legend in a corner reports the bars it covers."""
+		for value, messages in (
+			(1,  []),
+			(10, ["Legend covers 1 shapes in the plot area."])
+		):
+			with self.subTest(value=value):
+				axes =   self._Axes()
+				plot =   BarPlot(*axes, (BarSeries("v1", {"b": value}, BLUE), ))
+				legend = StructureBox("Legend", compartments=(Compartment(rows=plot.CreateLegendRows()), ))
+				box =    DiagramBox(axes, plots=(plot, ), legend=legend, legendPosition=LegendPosition.UpperRight)
+				with WarningCollector() as warnings:
+					_ = box.Draw()
+
+				self.assertEqual(messages, [str(warning) for warning in warnings])

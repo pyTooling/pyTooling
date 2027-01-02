@@ -53,26 +53,28 @@ values of its series into shapes by two axes of the diagram.
    :mod:`pyTooling.Cartesian2D.Components.Diagram`
       |rarr| The diagram with its axes.
 """
-from __future__                               import annotations
+from __future__                                 import annotations
 
-from enum                                     import Enum
-from math                                     import isfinite
-from typing                                   import Callable, ClassVar, Generic, Hashable, Iterable, Mapping, \
-                                                     Optional as Nullable, TypeVar
+from enum                                       import Enum
+from math                                       import isfinite
+from typing                                     import Callable, ClassVar, Generic, Hashable, Iterable, Mapping, \
+                                                       Optional as Nullable, TypeVar
 
-from pyTooling.Decorators                     import InheritDocString, export, readonly
-from pyTooling.Exceptions                     import DuplicateElementError
-from pyTooling.MetaClasses                    import ExtendedType, abstractclass
-from pyTooling.Common                         import getFullyQualifiedName
-from pyTooling.Warning                        import Warning, WarningCollector
-from pyTooling.Cartesian2D                    import AlreadyOwnedError, BoundingBox2D, Cartesian2DError, Element2D, \
-                                                     Point2D
-from pyTooling.Cartesian2D.Groups             import Group2D
-from pyTooling.Cartesian2D.Drawing            import Circle, CurrentColor, Fill, Marker, PatternFill, Polyline, \
-                                                     RGBAColor, Rectangle, Stroke, Text, TextAlignment, VerticalAnchor
-from pyTooling.Cartesian2D.Components.Diagram import Axis, CategoryAxis, DiagramBox, OutOfRangeError, PlotElement, \
-                                                     RangeAxis
-from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
+from pyTooling.Decorators                       import InheritDocString, export, readonly
+from pyTooling.Exceptions                       import DuplicateElementError
+from pyTooling.MetaClasses                      import ExtendedType, abstractclass, abstractmethod
+from pyTooling.Common                           import getFullyQualifiedName
+from pyTooling.Warning                          import Warning, WarningCollector
+from pyTooling.Cartesian2D                      import AlreadyOwnedError, BoundingBox2D, Cartesian2DError, Element2D, \
+                                                       Point2D
+from pyTooling.Cartesian2D.Groups               import Group2D
+from pyTooling.Cartesian2D.Drawing              import Circle, CurrentColor, Fill, LineSegment2D, Marker, \
+                                                       PatternFill, Polyline, RGBAColor, Rectangle, Stroke, Text, \
+                                                       TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Components.Diagram   import Axis, CategoryAxis, DiagramBox, OutOfRangeError, PlotElement, \
+                                                       RangeAxis
+from pyTooling.Cartesian2D.Components.Structure import ElementCell, Row, TextCell
+from pyTooling.Cartesian2D.Components.Style     import DiagramStyle
 
 
 __all__ = ["ValueFormat", "SeriesType"]
@@ -178,7 +180,8 @@ class Series(metaclass=ExtendedType, slots=True):
 	``parent``, or by giving it to the plot's initializer.
 	"""
 
-	_PARENT_TYPE: ClassVar[type[Plot]]  #: Type of the plot this series can belong to.
+	_PARENT_TYPE:  ClassVar[type[Plot]]     #: Type of the plot this series can belong to.
+	_SAMPLE_WIDTH: ClassVar[float] = 14.0   #: Width of the sample in a legend.
 
 	_name:   str                              #: Name of the series.
 	_values: dict[Hashable, Nullable[float]]  #: Values by their key. ``None`` is a missing value.
@@ -270,6 +273,15 @@ class Series(metaclass=ExtendedType, slots=True):
 		:returns: The plot, or ``None``, if the series has no parent.
 		"""
 		return self._parent
+
+	@abstractmethod
+	def CreateSample(self, height: float) -> Element2D[float]:
+		"""
+		Create a sample of the style of this series for a legend.
+
+		:param height: Height of the sample, like the size of the legend's font.
+		:returns:      A new element without parent.
+		"""
 
 
 _Series = Series
@@ -387,6 +399,29 @@ class Plot(PlotElement, Generic[SeriesType]):
 		"""
 		return tuple(self._series)
 
+	def CreateLegendRows(self, *, style: Nullable[DiagramStyle] = None) -> tuple[Row, ...]:
+		"""
+		Create a row per series for the legend of a diagram: a sample of its style, and its name.
+
+		The rows are for a :class:`~pyTooling.Cartesian2D.Components.Structure.Compartment` of a
+		:class:`~pyTooling.Cartesian2D.Components.Structure.StructureBox`. The rows of several plots can be in one legend.
+
+		:param style:      Optional, style, whose small font decides about the height of the samples. Default: ``None``, the
+		                   style of the plot's diagram, or the default style, if the plot has no parent.
+		:returns:          A tuple containing a new row per series, in the order they were added.
+		:raises TypeError: If parameter 'style' is not of type
+		                   :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
+		"""
+		if style is None:
+			style = DiagramStyle() if self._parent is None else self._parent._style
+		elif not isinstance(style, DiagramStyle):
+			ex = TypeError("Parameter 'style' is not of type 'DiagramStyle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
+			raise ex
+
+		size = style._smallFont._size
+		return tuple(Row((ElementCell(series.CreateSample(size)), TextCell(series._name))) for series in self._series)
+
 	def _AddSeries(self, series: SeriesType) -> None:
 		"""
 		Add a series in front of the others.
@@ -481,6 +516,11 @@ class BarSeries(Series):
 		          too.
 		"""
 		return tuple(self._bars.values())
+
+	@InheritDocString(Series)
+	def CreateSample(self, height: float) -> Rectangle[float]:
+		width = self._SAMPLE_WIDTH
+		return Rectangle(Point2D(0, 0), Point2D(width, 0), Point2D(width, height), Point2D(0, height), fill=self._fill)
 
 	def _AddBar(self, bar: Bar) -> None:
 		"""
@@ -1031,6 +1071,16 @@ class LineSeries(Series):
 		:returns: The marker, or ``None``, if the series has no dots.
 		"""
 		return self._marker
+
+	@InheritDocString(Series)
+	def CreateSample(self, height: float) -> Group2D[float]:
+		width =  self._SAMPLE_WIDTH
+		middle = height / 2
+		shapes = [LineSegment2D(Point2D(0, middle), Point2D(width, middle), stroke=self._stroke)]
+		if (marker := self._marker) is not None:
+			shapes += marker._Draw((width + marker._length) / 2, middle, 1, 0, marker._length, self._stroke)
+
+		return Group2D(children=shapes)
 
 
 @export
