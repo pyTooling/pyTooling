@@ -315,6 +315,38 @@ families ``monospace``, ``sans-serif`` and ``serif`` of
 stroke raises :exc:`ValueError`.
 
 
+.. _RENDER/Cartesian2D/TikZ/Characters:
+
+Characters
+==========
+
+A text is written as is, also an emoji. Whether a character is typeset depends on the LaTeX engine and the fonts of the
+document: LuaLaTeX supports Unicode, and typesets emoji, if the document has a font for them. Without such a font, it
+leaves out the character, and writes ``Missing character`` into its log file. pdfLaTeX stops with an error at a
+character it doesn't know.
+
+.. code-block:: LaTeX
+
+   \usepackage{fontspec}
+   \directlua{luaotfload.add_fallback("emoji", {"NotoColorEmoji:mode=harf;"})}
+   \setsansfont{DejaVu Sans}[RawFeature={fallback=emoji}]
+
+Parameter ``characters`` names LaTeX code for a character, which is written instead. It works for any character, e.g.
+for an arrow in a document for pdfLaTeX.
+
+LaTeX accepts no control characters, like the one starting a terminal's escape sequence. The renderer draws an empty box
+at its place, and reports an :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` to the
+:class:`~pyTooling.Warning.WarningCollector`.
+
+.. code-block:: Python
+
+   with WarningCollector() as collector:
+     TikZRenderer(canvas, characters={"→": r"$\rightarrow$"}).Write(Path("Chart.tex"))
+
+   for warning in collector.Warnings:
+     print(warning)             # Character '\x1b' can't be typeset by LaTeX.
+
+
 .. _RENDER/Cartesian2D/Matplotlib:
 
 Matplotlib
