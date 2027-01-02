@@ -24,6 +24,9 @@ These components are implemented:
   grid lines, titles and a legend around a plot area, like for a Gantt chart.
 * :ref:`STRUCT/Cartesian2D/Components/Plot` - :class:`~pyTooling.Cartesian2D.Components.Plot.BarPlot` and
   :class:`~pyTooling.Cartesian2D.Components.Plot.LinePlot`: the data in the plot area of a diagram.
+* :ref:`STRUCT/Cartesian2D/Components/Annotation` - :class:`~pyTooling.Cartesian2D.Components.Annotation.MarkerLine` and
+  :class:`~pyTooling.Cartesian2D.Components.Annotation.MeasurementLine`: lines, which mark a value or measure a
+  distance.
 
 
 .. _STRUCT/Cartesian2D/Components/Structure:
@@ -603,6 +606,10 @@ Each part of the drawing is a group with CSS classes, so a script or a styleshee
      - ``pytooling-diagram-bars``
    * - :ref:`lines <STRUCT/Cartesian2D/Components/LinePlot>`, in the plot area
      - ``pytooling-diagram-lines``
+   * - :ref:`marker line <STRUCT/Cartesian2D/Components/MarkerLine>`, in the plot area
+     - ``pytooling-diagram-marker``
+   * - :ref:`measurement line <STRUCT/Cartesian2D/Components/MeasurementLine>`, in the plot area
+     - ``pytooling-diagram-measurement``
    * - vertical axis
      - ``pytooling-diagram-labels``, and ``pytooling-sticky-left`` or ``pytooling-sticky-right``
    * - horizontal axis
@@ -1017,3 +1024,87 @@ an optional marker, which is drawn as a dot at each value. It's one of the
 With parameter ``valueFormat``, the values are written at their points: above, or below a local minimum. If there is a
 line or another value, a value is moved to the other side, or beside the point. Values of one plot don't overlap each
 other. A value without room isn't written, and is reported like the one of a bar. Different plots don't know each other.
+
+
+.. _STRUCT/Cartesian2D/Components/Annotation:
+
+Annotations
+***********
+
+An annotation explains the data in the plot area of a :ref:`diagram <STRUCT/Cartesian2D/Components/Diagram>` by a line
+and a text. Like a :ref:`plot <STRUCT/Cartesian2D/Components/Plot>`, it has two axes of the diagram, is added by
+parameter ``parent``, and is drawn by the diagram. The first parameter is the axis of its values, and the second one is
+the axis crossing it. So it can have either direction. A value is a number on its axis, or the ID of a category.
+
+
+.. _STRUCT/Cartesian2D/Components/MarkerLine:
+
+Marker Line
+===========
+
+A :class:`~pyTooling.Cartesian2D.Components.Annotation.MarkerLine` crosses the whole plot area at a value, like a limit
+or a date. A value on a horizontal axis is marked by a vertical line. Its optional text is beside the upper end. A value
+on a vertical axis is marked by a horizontal line, whose text is above its right end. If there is no room, the text is
+on the other side of the line. By default, the line is dashed.
+
+
+.. _STRUCT/Cartesian2D/Components/MeasurementLine:
+
+Measurement Line
+================
+
+A :class:`~pyTooling.Cartesian2D.Components.Annotation.MeasurementLine` shows the distance of two values of an axis,
+like a dimension line in a technical drawing. Parameter ``position`` is the value on the crossed axis, at which the line
+is drawn. The caller gives the text.
+
+Each end has a short crossbar and a :ref:`marker <STRUCT/Cartesian2D/LineMarkers>`, which is an arrow by default. If the
+line is shorter than three markers, they are outside and point to its ends. The text is in the middle of the line: above
+a horizontal one, and on the left of a vertical one, read from bottom to top. A text longer than the line is written
+beside it.
+
+.. pytooling:canvas::
+   :caption: A marker line and two measurement lines in a schedule.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Annotation import MarkerLine, MeasurementLine
+   from pyTooling.Cartesian2D.Components.Diagram    import Category, CategoryAxis, DiagramBox, TimeAxis
+
+   time =  TimeAxis(0, 600, 360, title="time since the begin")
+   tasks = CategoryAxis(20, (Category(name, categoryID=name) for name in ("Build", "Waiting", "Test", "Upload")))
+   box =   DiagramBox((time, tasks))
+   for name, begin, end in (("Build", 0, 200), ("Test", 392, 480), ("Upload", 500, 560)):
+     middle = tasks.Position(name)
+     LineSegment2D(
+       Point2D(time.Position(begin), middle), Point2D(time.Position(end), middle),
+       stroke=Stroke(11, RGBAColor(0, 114, 178)), parent=box.PlotArea
+     )
+
+   red = Stroke(1, RGBAColor(213, 94, 0), LineStyle.Dashed)
+   MarkerLine(time, tasks, 575, "deadline", stroke=red, parent=box)
+   MeasurementLine(time, tasks, 200, 392, "Waiting", "3:12", parent=box)
+   MeasurementLine(time, tasks, 480, 500, "Waiting", "0:20", parent=box)
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+.. pytooling:canvas::
+   :caption: The same lines in the other direction: a limit, and the difference of two bars.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Annotation import MarkerLine, MeasurementLine
+   from pyTooling.Cartesian2D.Components.Diagram    import AxisSide, Category, CategoryAxis, DiagramBox, NumberAxis
+   from pyTooling.Cartesian2D.Components.Plot       import BarPlot, BarSeries
+
+   names =    (Category(name, categoryID=name) for name in ("Linux", "Windows", "macOS"))
+   platform = CategoryAxis(70, names, side=AxisSide.Bottom)
+   memory =   NumberAxis(0, 2000, 140, title="memory", unit="MiB")
+   box =      DiagramBox((platform, memory))
+
+   plot = BarPlot(platform, memory, parent=box)
+   BarSeries("v1.0", {"Linux": 812, "Windows": 1540, "macOS": 977}, Fill(RGBAColor(0, 114, 178)), parent=plot)
+   red = Stroke(1, RGBAColor(213, 94, 0), LineStyle.Dashed)
+   MarkerLine(memory, platform, 1750, "limit of the runner", stroke=red, parent=box)
+   MeasurementLine(memory, platform, 812, 1540, "Linux", "728 MiB", parent=box)
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())

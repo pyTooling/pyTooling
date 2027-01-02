@@ -52,6 +52,8 @@ values of its series into shapes by two axes of the diagram.
 
    :mod:`pyTooling.Cartesian2D.Components.Diagram`
       |rarr| The diagram with its axes.
+   :mod:`pyTooling.Cartesian2D.Components.Annotation`
+      |rarr| Lines marking a value, and measuring a distance.
 """
 from __future__                                 import annotations
 
