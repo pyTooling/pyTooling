@@ -1084,100 +1084,130 @@ schemes - and three dialects of version expressions - :pep:`440`, npm and Debian
 :class:`~pyTooling.Versioning.Version`, :class:`~pyTooling.Versioning.VersionRange` and
 :class:`~pyTooling.Versioning.VersionSet`. Each package below covers one scheme more completely, except for univers,
 which covers many schemes by building on scheme-specific packages. For calendar versions, the packages on PyPI -
-`calver <https://pypi.org/project/calver/>`__, `bumpver <https://pypi.org/project/bumpver/>`__ - write or bump a
-version number in a project's files; none of them parses and compares one.
+:pypi:`calver`, :pypi:`bumpver` - write or bump a version number in a project's files; none of them parses and compares
+one.
 
-.. _VERSIONING/packaging:
+
+.. _VERSIONING/Competitors/packaging:
 
 packaging
 =========
 
-Source: :gh:`packaging <pypa/packaging>`, on PyPI as `packaging <https://pypi.org/project/packaging/>`__.
+Source: :gh:`packaging <pypa/packaging>`, on PyPI as :pypi:`packaging`. Version 26.4, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* :pep:`440` only: no semantic versions, calendar versions, or npm and Debian expressions.
+* It knows :pep:`440` only: no semantic versions, calendar versions, or npm and Debian expressions.
+
+.. rubric:: Standoff
+
+* Versions are compared, and an expression answers whether a version matches.
+* Ranges of versions are intersected and united.
 
 .. rubric:: Advantages
 
-* The reference implementation of :pep:`440`, which pip uses. Where :class:`~pyTooling.Versioning.PythonVersion` and
-  packaging disagree, packaging is right.
-* Parses release segments of any length, which :class:`~pyTooling.Versioning.PythonVersion` limits to four numbers,
-  and the operator ``===``.
+* It's the reference implementation of :pep:`440`, which pip uses. Where :class:`~pyTooling.Versioning.PythonVersion`
+  and packaging disagree, packaging is right.
+* It parses release segments of any length, which :class:`~pyTooling.Versioning.PythonVersion` limits to four numbers,
+  the operator ``===`` and the wildcard of ``==1.2.*``.
 * A ``SpecifierSet`` handles pre-releases as pip does, and filters an iterable of versions.
+* A range can be complemented, and two ranges can be subtracted or tested for being a subset.
 
-.. _VERSIONING/semver:
+
+.. _VERSIONING/Competitors/semver:
 
 semver
 ======
 
-Source: :gh:`python-semver <python-semver/python-semver>`, on PyPI as `semver <https://pypi.org/project/semver/>`__.
+Source: :gh:`python-semver <python-semver/python-semver>`, on PyPI as :pypi:`semver`.
+Version 3.2.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* Semantic versions only. ``match()`` checks one comparison, as ``>=1.0.0``, not an expression of several.
+* It knows semantic versions only. ``match()`` checks one comparison, as ``>=1.0.0``, not an expression of several.
+
+.. rubric:: Standoff
+
+* A version is parsed into its parts, which are read as properties, and versions are compared.
 
 .. rubric:: Advantages
 
-* The whole grammar of SemVer 2.0.0, including dot-separated pre-release and build parts as
-  ``1.2.3-pre.2+build.4``, which :class:`~pyTooling.Versioning.SemanticVersion` doesn't parse.
-* Functions to bump a version's parts.
+* It supports the whole grammar and order of SemVer 2.0.0, including pre-releases as ``1.0.0-alpha.beta`` and
+  ``1.0.0-x.7.z.92``. :class:`~pyTooling.Versioning.SemanticVersion` knows a release level with one number, as
+  ``1.0.0-alpha.1``, and doesn't order other pre-releases as SemVer does.
+* It has methods to bump a version's parts.
 
-.. _VERSIONING/npm:
+
+.. _VERSIONING/Competitors/npm:
 
 semantic-version and node-semver
 ================================
 
-Source: :gh:`python-semanticversion <rbarrois/python-semanticversion>`, on PyPI as
-`semantic-version <https://pypi.org/project/semantic-version/>`__ (last release 2022), and
-:gh:`python-node-semver <podhmo/python-node-semver>`, a port of npm's ``node-semver``, on PyPI as
-`node-semver <https://pypi.org/project/node-semver/>`__.
+Source: :gh:`python-semanticversion <rbarrois/python-semanticversion>`, on PyPI as :pypi:`semantic-version`, and
+:gh:`python-node-semver <podhmo/python-node-semver>`, a port of npm's ``node-semver``, on PyPI as :pypi:`node-semver`.
+Versions 2.10.0 and 0.9.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* Semantic versions and npm's range notation only.
+* They know semantic versions and npm's range notation only.
+* The latest release of semantic-version is from 2022.
+
+.. rubric:: Standoff
+
+* They read npm's operators ``^`` and ``~``, and several comparisons separated by whitespace.
 
 .. rubric:: Advantages
 
-* npm's whole range notation: the alternative ``||``, x-ranges as ``2.x``, and - in node-semver - hyphen ranges.
-  :class:`~pyTooling.Versioning.NPMVersionExpression` parses none of them.
-* node-semver answers ``satisfies`` and ``max_satisfying`` as npm does, and has a loose mode for malformed versions.
+* They support npm's whole range notation: the alternative ``||``, x-ranges as ``2.x``, and hyphen ranges as
+  ``1.2 - 2.0``. :class:`~pyTooling.Versioning.NPMVersionExpression` supports none of them.
+* They select the newest matching version of a list: semantic-version by ``select()``, node-semver by
+  ``max_satisfying()``.
+* node-semver answers ``satisfies`` as npm does, and has a loose mode for malformed versions.
 
-.. _VERSIONING/python-debian:
+
+.. _VERSIONING/Competitors/python-debian:
 
 python-debian
 =============
 
-Source: `python-debian <https://salsa.debian.org/python-debian-team/python-debian>`__, on PyPI as
-`python-debian <https://pypi.org/project/python-debian/>`__.
+Source: `python-debian <https://salsa.debian.org/python-debian-team/python-debian>`__, on PyPI as :pypi:`python-debian`.
+Version 1.2.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* Debian versions only.
+* It knows Debian versions only.
+* The license is GPL v2 or later, while this package has the Apache License 2.0.
+
+.. rubric:: Standoff
+
+* It reads the operators of a Debian relation, too: ``<<``, ``<=``, ``=``, ``>=`` and ``>>``.
 
 .. rubric:: Advantages
 
-* Orders Debian versions as dpkg does: epoch, upstream version and revision, with ``~`` sorting before everything.
+* It orders Debian versions as dpkg does: epoch, upstream version and revision, with ``~`` sorting before everything.
   pyTooling has no Debian version class; :class:`~pyTooling.Versioning.DebianVersionExpression` parses its versions
   as :class:`~pyTooling.Versioning.SemanticVersion`.
+* It reads a whole relation field of a Debian package, with package names, alternatives and architectures.
 
-.. _VERSIONING/univers:
+
+.. _VERSIONING/Competitors/univers:
 
 univers
 =======
 
-Source: :gh:`univers <aboutcode-org/univers>`, on PyPI as `univers <https://pypi.org/project/univers/>`__.
+Source: :gh:`univers <aboutcode-org/univers>`, on PyPI as :pypi:`univers`. Version 32.0.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* Depends on attrs, packaging, semantic-version and semver.
+* It depends on :pypi:`attrs`, :pypi:`packaging`, :pypi:`semantic-version` and :pypi:`semver`.
+* It has no scheme for calendar versions.
 
 .. rubric:: Standoff
 
-* Like this package, one model for the versions and ranges of several ecosystems.
+* Like this package, it has one model for the versions and ranges of several ecosystems.
 
 .. rubric:: Advantages
 
-* Many more schemes, among them npm, PyPI, RubyGems, Debian, Maven, RPM, Go and Composer.
-* Converts a range in an ecosystem's own notation into the common ``vers`` notation, as ``vers:npm/>=1.0.2|<2.0.0``
-  for ``^1.0.2``, and back.
+* It knows many more schemes, among them npm, PyPI, RubyGems, Debian, Maven, RPM, Go and Composer.
+* It converts a range in an ecosystem's own notation into the common ``vers`` notation, as
+  ``vers:npm/>=1.0.2|<2.0.0`` for ``^1.0.2``, and reads this notation.

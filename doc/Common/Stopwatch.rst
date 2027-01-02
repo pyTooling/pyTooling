@@ -773,12 +773,13 @@ The timers below measure one time span from a start to a stop. This stopwatch al
 it was active, so it reports activity and inactivity separately, and it excludes a time span by a nested
 ``with``-statement.
 
-.. _COMMON/Stopwatch/stdlib:
+
+.. _COMMON/Stopwatch/Competitors/stdlib:
 
 Standard Library
 ================
 
-Source: :func:`time.perf_counter_ns`, :mod:`timeit`.
+Source: :func:`time.perf_counter_ns`, :mod:`timeit`. Python 3.15, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -792,14 +793,16 @@ Source: :func:`time.perf_counter_ns`, :mod:`timeit`.
 
 .. rubric:: Advantages
 
-* No dependency; :mod:`timeit` repeats a measurement and has a command line interface for micro benchmarks.
+* It has no dependency; :mod:`timeit` repeats a measurement and has a command line interface for micro benchmarks.
+* Two calls of :func:`time.perf_counter_ns` and a subtraction need less time than a stopwatch object.
 
-.. _COMMON/Stopwatch/codetiming:
+
+.. _COMMON/Stopwatch/Competitors/codetiming:
 
 codetiming
 ==========
 
-Source: `codetiming <https://pypi.org/project/codetiming/>`__ 1.4.0, released 2022-11-08.
+Source: :gh:`codetiming <gahjelle/codetiming>`, on PyPI as :pypi:`codetiming`. Version 1.4.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -808,7 +811,7 @@ Source: `codetiming <https://pypi.org/project/codetiming/>`__ 1.4.0, released 20
 
 .. rubric:: Standoff
 
-* Like this stopwatch, it is used as an object with explicit calls or in a ``with``-statement.
+* Like this stopwatch, it is used as an object with explicit calls or in a ``with``-statement, and can have a name.
 
 .. rubric:: Advantages
 
@@ -817,43 +820,52 @@ Source: `codetiming <https://pypi.org/project/codetiming/>`__ 1.4.0, released 20
   mean, median and standard deviation.
 * The elapsed time is reported to a logger, with a configurable text.
 
-.. _COMMON/Stopwatch/stopwatch.py:
+
+.. _COMMON/Stopwatch/Competitors/stopwatch.py:
 
 stopwatch.py
 ============
 
-Source: :gh:`stopwatch.py <ravener/stopwatch.py>`, on PyPI as
-`stopwatch.py <https://pypi.org/project/stopwatch.py/>`__ 2.0.1, released 2022-09-04.
+Source: :gh:`stopwatch.py <ravener/stopwatch.py>`, on PyPI as :pypi:`stopwatch.py`.
+Version 2.0.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* No split times, so the time a stopwatch was stopped in between isn't reported.
-* No ``with``-statement, no name, and no absolute start or stop time.
+* It has no split times, so the time a stopwatch was stopped in between isn't reported.
+* It has no ``with``-statement, no name, and no absolute start or stop time.
 
 .. rubric:: Standoff
 
 * Stopping and starting again continues the measurement, like :meth:`~pyTooling.Stopwatch.Stopwatch.Pause` and
   :meth:`~pyTooling.Stopwatch.Stopwatch.Resume`.
 * :func:`str` renders the duration with a configurable number of digits.
+* The duration can be read, while the stopwatch is running.
 
 .. rubric:: Advantages
 
 * A stopwatch can be reset and restarted, which this stopwatch leaves out of scope.
+* The rendered duration has the unit matching its value: seconds, milliseconds or microseconds.
 
-.. _COMMON/Stopwatch/pytictoc:
+
+.. _COMMON/Stopwatch/Competitors/pytictoc:
 
 pytictoc
 ========
 
-Source: :gh:`pytictoc <ericcfields/pytictoc>`, on PyPI as `pytictoc <https://pypi.org/project/pytictoc/>`__ 1.5.3,
-released 2023-08-02.
+Source: :gh:`pytictoc <ericcfields/pytictoc>`, on PyPI as :pypi:`pytictoc`. Version 1.5.3, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* ``toc()`` prints the time since the last ``tic()``. A lap is taken by restarting the timer, and only the latest
-  elapsed time is kept.
-* No pause, and the ``with``-statement prints the time but doesn't return the timer.
+* ``toc()`` prints the time since the last ``tic()``, and ``tocvalue()`` returns it. Only the latest elapsed time is
+  kept.
+* It has no pause, and the ``with``-statement prints the time but doesn't return the timer.
+
+.. rubric:: Standoff
+
+* The elapsed time can be read several times, while the timer is running.
+* A lap is taken by restarting the timer (``restart=True``), where this stopwatch takes a split time.
 
 .. rubric:: Advantages
 
-* MATLAB's ``tic`` and ``toc``, for code ported from MATLAB.
+* It has the names of MATLAB's ``tic`` and ``toc``, for code ported from MATLAB.
+* A timer can be restarted.
