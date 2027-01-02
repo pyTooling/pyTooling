@@ -2348,6 +2348,30 @@ class Bounds(Testcase):
 		self.assertEqual("Parameter 'other' is not of type 'BoundingBox2D'.", str(context.exception))
 		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
 
+	def test_IsTouchedBy(self) -> None:
+		"""Compare with 200 points on each line."""
+		box =    BoundingBox2D(0, 0, 10, 5)
+		values = (-7, 0, 3, 10, 16)
+		for startX in values:
+			for startY in values:
+				for endX in values:
+					for endY in values:
+						expected = any(
+							-1e-9 <= startX + (endX - startX) * i / 200 <= 10 + 1e-9 and
+							-1e-9 <= startY + (endY - startY) * i / 200 <= 5 + 1e-9 for i in range(201)
+						)
+						# a line can pass a corner between two points
+						if expected or startX == endX or startY == endY:
+							with self.subTest(startX=startX, startY=startY, endX=endX, endY=endY):
+								self.assertEqual(expected, box._IsTouchedBy(startX, startY, endX, endY))
+
+	def test_IsTouchedBy_Corner(self) -> None:
+		box = BoundingBox2D(0, 0, 10, 5)
+
+		self.assertTrue(box._IsTouchedBy(-5, 5, 5, -5))
+		self.assertFalse(box._IsTouchedBy(-5, 4.9, 5, -5.1))
+		self.assertTrue(box._IsTouchedBy(2, 2, 3, 3))
+
 	def test_ContainsPoint(self) -> None:
 		box = BoundingBox2D(0, 0, 2, 2)
 

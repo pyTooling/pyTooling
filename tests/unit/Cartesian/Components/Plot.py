@@ -34,15 +34,17 @@ Unit tests for :mod:`pyTooling.Cartesian2D.Components.Plot`.
 from typing                                   import Any, Iterable, Optional as Nullable
 
 from pyTooling.Cartesian2D                    import AlreadyOwnedError, Point2D
-from pyTooling.Cartesian2D.Drawing            import CurrentColor, Fill, Font, HatchFill, RGBAColor, Rectangle, \
-                                                     Text, TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing            import Circle, CircleMarker, CurrentColor, Fill, Font, HatchFill, \
+                                                     Polyline, RGBAColor, Rectangle, Stroke, Text, TextAlignment, \
+                                                     VerticalAnchor
 from pyTooling.Cartesian2D.Groups             import Canvas2D, Group2D, YAxisDirection
 from pyTooling.Cartesian2D.Render.SVG         import SVGRenderer
 from pyTooling.Cartesian2D.Components.Diagram import AxisSide, Category, CategoryAxis, CategoryNotFoundError, \
                                                      DiagramBox, NotInSameDiagramError, NumberAxis, OutOfRangeError, \
                                                      PlotElement
-from pyTooling.Cartesian2D.Components.Plot    import Bar, BarArrangement, BarPlot, BarSeries, DuplicateBarError, Plot, \
-                                                     Series, TruncatedBarsWarning, ValueOmittedWarning
+from pyTooling.Cartesian2D.Components.Plot    import Bar, BarArrangement, BarPlot, BarSeries, DuplicateBarError, \
+                                                     LinePlot, LineSeries, Plot, Series, TruncatedBarsWarning, \
+                                                     ValueOmittedWarning
 from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
 from pyTooling.MetaClasses                    import AbstractClassError
 from pyTooling.Testing                        import Testcase
@@ -57,6 +59,7 @@ if __name__ == "__main__":  # pragma: no cover
 
 BLUE =  Fill(RGBAColor(0, 0, 255))
 GREEN = Fill(RGBAColor(0, 255, 0))
+LINE =  Stroke(2, RGBAColor(0, 0, 255))
 BLACK = Fill(RGBAColor(0, 0, 0))
 WHITE = Fill(RGBAColor(255, 255, 255))
 
@@ -665,3 +668,186 @@ class BarValues(PlotTestcase):
 		plot = BarPlot(*self._Axes(), (BarSeries("v1", {"a": 4}, BLUE), ), valueFormat=lambda value: f"{value} MiB")
 
 		self.assertEqual("v1\nA: 4 MiB", plot._CreateElements(STYLE)[0].Tooltip)
+
+
+class LineSeriesProperties(Testcase):
+	def test_Properties(self) -> None:
+		axes =   (NumberAxis(0, 4, 200, side=AxisSide.Bottom), NumberAxis(0, 10, 100))
+		plot =   LinePlot(*axes)
+		marker = CircleMarker(6)
+		series = LineSeries("v1", {0: 1, 1: None}, LINE, marker, parent=plot)
+
+		self.assertEqual({0: 1, 1: None}, series.Values)
+		self.assertIs(LINE, series.Stroke)
+		self.assertIs(marker, series.Marker)
+		self.assertIs(plot, series.Parent)
+		self.assertEqual((series, ), plot.Series)
+		self.assertIsNone(LineSeries("v1", {}, LINE).Marker)
+
+	def test_Parameters(self) -> None:
+		for name, value, error, message in (
+			("values", {0: "1"}, TypeError,  "A value of parameter 'values' is not of type 'float' or 'int'."),
+			("stroke", None,     ValueError, "Parameter 'stroke' is None."),
+			("stroke", "blue",   TypeError,  "Parameter 'stroke' is not of type 'Stroke'."),
+			("marker", "dot",    TypeError,  "Parameter 'marker' is not of type 'Marker'."),
+			("parent", "plot",   TypeError,  "Parameter 'parent' is not of type 'LinePlot'.")
+		):
+			with self.subTest(name=name, value=value):
+				with self.assertRaises(error) as context:
+					_ = LineSeries(**{"name": "v1", "values": {0: 1}, "stroke": LINE, name: value})
+
+				self.assertEqual(message, str(context.exception))
+
+
+class LineDrawings(Testcase):
+	"""The plot area is 200 wide and 100 high. A key is 50 wide, and a value is 10 high."""
+
+	def _Draw(self, *series: LineSeries, **arguments: Any) -> Group2D:
+		"""
+		Draw a plot of lines.
+
+		:param series:    The series.
+		:param arguments: Further arguments of the plot.
+		:returns:         The group of all shapes.
+		"""
+		axes =    (NumberAxis(0, 4, 200, side=AxisSide.Bottom), NumberAxis(0, 10, 100))
+		drawing = Group2D(children=LinePlot(*axes, series, **arguments)._CreateElements(STYLE))
+		# the canvas says, that the y-axis points down
+		self._canvas = Canvas2D(YAxisDirection.Down, children=(drawing, ))
+		return drawing
+
+	def _Values(self, *series: LineSeries) -> dict[str, tuple[float, float]]:
+		"""
+		Draw a plot of lines with values.
+
+		:param series: The series.
+		:returns:      The center of each written value, by its text.
+		"""
+		texts = [shape for shape in self._Draw(*series, valueFormat=str).Children if isinstance(shape, Text)]
+		return {text.Content: (text.Position.X, text.Position.Y + 5) for text in texts}
+
+	def test_Line(self) -> None:
+		drawing = self._Draw(LineSeries("v1", {0: 1, 2: 5, 4: 3}, LINE))
+		group,  = drawing.Children
+		line,   = group.Children
+
+		self.assertIsInstance(line, Polyline)
+		self.assertIs(LINE, line.Stroke)
+		self.assertEqual([(0, 90), (100, 50), (200, 70)], [point.ToTuple() for point in line.Points])
+		self.assertEqual("v1", group.Tooltip)
+
+	def test_Order(self) -> None:
+		"""The points are connected in the order of the dictionary."""
+		line = self._Draw(LineSeries("v1", {2: 5, 0: 1}, LINE)).Children[0].Children[0]
+
+		self.assertEqual([(100, 50), (0, 90)], [point.ToTuple() for point in line.Points])
+
+	def test_Gaps(self) -> None:
+		"""A missing value splits the line. A value between two gaps is a dot of the line's color."""
+		group, = self._Draw(LineSeries("v1", {0: 1, 1: 2, 1.5: None, 2: 5, 2.5: None, 3: 3, 4: 4}, LINE)).Children
+		first, dot, last = group.Children
+
+		self.assertEqual([(0, 90), (50, 80)], [point.ToTuple() for point in first.Points])
+		self.assertEqual([(150, 70), (200, 60)], [point.ToTuple() for point in last.Points])
+		self.assertIsInstance(dot, Circle)
+		self.assertEqual(((100, 50), 2), (dot.Center.ToTuple(), dot.Radius))
+		self.assertEqual(LINE.Color, dot.Fill.Color)
+
+	def test_Dots(self) -> None:
+		"""Each value has a dot with a tooltip, in front of the line. A value between two gaps has only this one."""
+		line, *dots = self._Draw(LineSeries("v1", {0: 1, 1: 2, 2: None, 3: 5}, LINE, CircleMarker(6))).Children
+
+		self.assertEqual(1, len(line.Children))
+		self.assertEqual(["v1\n0: 1", "v1\n1: 2", "v1\n3: 5"], [dot.Tooltip for dot in dots])
+		for dot, center in zip(dots, ((0, 90), (50, 80), (150, 50))):
+			circle, = dot.Children
+			self.assertIsInstance(circle, Circle)
+			self.assertEqual(center, circle.Center.ToTuple())
+			self.assertEqual(LINE.Color, circle.Fill.Color)
+
+	def test_NoValues(self) -> None:
+		self.assertEqual((), self._Draw(LineSeries("v1", {}, LINE)).Children)
+		self.assertEqual((), self._Draw(LineSeries("v1", {0: None}, LINE, CircleMarker(6)), valueFormat=str).Children)
+
+	def test_Categories(self) -> None:
+		"""A key can be the ID of a category, on a horizontal or a vertical axis."""
+		for side, other, points in (
+			(AxisSide.Bottom, AxisSide.Left,   [(20, 90), (60, 50)]),
+			(AxisSide.Left,   AxisSide.Bottom, [(10, 20), (50, 60)])
+		):
+			with self.subTest(side=side):
+				axis = CategoryAxis(40, (Category("A", categoryID="a"), Category("B", categoryID="b")), side=side)
+				plot = LinePlot(axis, NumberAxis(0, 10, 100, side=other), (LineSeries("v1", {"a": 1, "b": 5}, LINE), ))
+				line = plot._CreateElements(STYLE)[0].Children[0]
+
+				self.assertEqual(points, [point.ToTuple() for point in line.Points])
+
+	def test_OutOfRange(self) -> None:
+		"""The exception names the value, or the key."""
+		for values, message, note in (
+			({0: 1, 1: 12}, "Value 12 is outside of the axis from 0 to 10.", "Got series 'v1' and key '1'."),
+			({0: 1, 5: 2},  "Key 5 is outside of the axis from 0 to 4.",     "Got series 'v1'.")
+		):
+			with self.subTest(values=values):
+				with self.assertRaises(OutOfRangeError) as context:
+					_ = self._Draw(LineSeries("v1", values, LINE))
+
+				self.assertEqual(message, str(context.exception))
+				self.assertEqual([note], context.exception.__notes__)
+
+	def test_Diagram(self) -> None:
+		"""A diagram draws its plots in the order they were added."""
+		axes =  (NumberAxis(0, 4, 200, side=AxisSide.Bottom), NumberAxis(0, 10, 100))
+		box =   DiagramBox(axes)
+		first = LinePlot(*axes, (LineSeries("v1", {0: 1, 1: 2}, LINE), ), parent=box)
+		last =  LinePlot(*axes, (LineSeries("v2", {0: 2, 1: 3}, LINE), ), parent=box)
+		image = SVGRenderer(box.Draw()).Render()
+
+		self.assertEqual((first, last), box.Plots)
+		self.assertEqual(2, image.count('class="pytooling-diagram-lines"'))
+		self.assertLess(image.index("<title>v1</title>"), image.index("<title>v2</title>"))
+
+	def test_Values(self) -> None:
+		"""
+		A value is above its point, and below a local minimum. The distance of its middle is the half of the line, a gap of
+		2, and the half of its height.
+		"""
+		self.assertEqual({"5": (100, 50 - 8)}, self._Values(LineSeries("v1", {2: 5}, LINE)))
+		self.assertEqual((100, 50 + 8), self._Values(LineSeries("v1", {1: 9, 2: 5, 3: 9}, LINE))["5"])
+
+	def test_Values_Dot(self) -> None:
+		"""The radius of the dot counts instead of the line."""
+		self.assertEqual({"5": (100, 50 - 10)}, self._Values(LineSeries("v1", {2: 5}, LINE, CircleMarker(6))))
+
+	def test_Values_Side(self) -> None:
+		"""At the left and right side of the plot area, a value is moved inwards. At the top, it's below its point."""
+		values = self._Values(LineSeries("v1", {0: 5.25, 2: None, 4: 6.25}, LINE))
+
+		self.assertEqual({"5.25": (12, 39.5), "6.25": (188, 29.5)}, values)
+		self.assertEqual({"10": (100, 8)}, self._Values(LineSeries("v1", {2: 10}, LINE)))
+
+	def test_Values_Line(self) -> None:
+		"""If a line is above and below the point, the value is beside it."""
+		x, y = self._Values(LineSeries("v1", {2: 2, 2.01: 5, 2.02: 9}, LINE))["5"]
+
+		self.assertAlmostEqual(100.5 - 2.5 - 3, x)
+		self.assertAlmostEqual(50 - 8, y)
+
+	def test_Values_Omitted(self) -> None:
+		"""Values don't overlap each other. Those without room are reported."""
+		with WarningCollector() as warnings:
+			drawing = self._Draw(LineSeries("v1", {2 + i / 100: 5 + i / 1000 for i in range(20)}, LINE), valueFormat=str)
+
+		texts = [shape.BoundingBox for shape in drawing.Children if isinstance(shape, Text)]
+		self.assertEqual(20, len(texts) + len(warnings))
+		self.assertGreater(len(texts), 2)
+		self.assertGreater(len(warnings), 2)
+		self.assertIsInstance(warnings[0], ValueOmittedWarning)
+		for index, box in enumerate(texts):
+			for other in texts[:index]:
+				self.assertFalse(box.HasOverlap(other))
+
+	def test_Values_EmptyText(self) -> None:
+		drawing = self._Draw(LineSeries("v1", {0: 1, 2: 5}, LINE), valueFormat=lambda value: "")
+
+		self.assertEqual(1, len(drawing.Children))
